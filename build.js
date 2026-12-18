@@ -239,7 +239,8 @@ window.QuoteBuilder = (() => {
     // Mục lục (điền số trang sau)
     f('B', 15, C.ink); doc.text('Mục lục', M, bandH + 14);
     f('R', 9, C.soft); doc.text(doc.splitTextToSize('Bấm vào tên nhóm hàng để chuyển tới trang đó.', CW), M, bandH + 20);
-    const tocY = bandH + 30, tocH = 12.5;
+    // mục lục: nhiều nhóm hàng thì hàng thấp lại để không đè lên dòng Ký hiệu
+    const tocY = bandH + 30, tocH = Math.max(7.5, Math.min(12.5, (bottom - 22 - tocY) / (sections.length + 1))), tz = tocH / 12.5;
     const tocRows = sections.map((s, i) => ({ s, y: tocY + i * tocH }));
 
     // Xếp gọn: nếu thẻ không vừa chỗ còn lại thì co ảnh (tối đa còn 62%) cho vừa;
@@ -434,15 +435,15 @@ window.QuoteBuilder = (() => {
     doc.setPage(1);
     tocRows.forEach(({ s, y: ry }, i) => {
       if (ry > bottom - 6) return;
-      doc.setFillColor(...C.yellow); doc.roundedRect(M, ry - 4.6, 8, 8, 1.5, 1.5, 'F');
-      f('B', 9.5, C.ink); doc.text(String(i + 1), M + 4, ry - 0.6, { align: 'center', baseline: 'middle' });
-      let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(s.name) > CW - (phone ? 30 : 62)) f('S', --ts2);
+      doc.setFillColor(...C.yellow); doc.roundedRect(M, ry - 4.6 * tz, 8 * tz, 8 * tz, 1.5, 1.5, 'F');
+      f('B', 9.5 * Math.max(tz, 0.8), C.ink); doc.text(String(i + 1), M + 4 * tz, ry - 0.6 * tz, { align: 'center', baseline: 'middle' });
+      let ts2 = Math.round(11.5 * Math.max(tz, 0.8)); f('S', ts2); while (ts2 > 8 && doc.getTextWidth(s.name) > CW - (phone ? 30 : 62)) f('S', --ts2);
       f('S', ts2, C.ink); doc.text(s.name, M + 12, ry, { baseline: 'middle' });
       const np = s.items.filter(x => x.type === 'product').length;
       if (!phone) { f('R', 9, C.soft); doc.text(np ? np + ' sản phẩm' : (s.name === 'HÌNH ẢNH' ? s.items.length + ' ảnh' : 'Xem bảng'), W - M - 18, ry, { baseline: 'middle', align: 'right' }); }
-      f('B', 11.5, C.ink); doc.text('Tr. ' + pages[i], W - M, ry, { baseline: 'middle', align: 'right' });
-      doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6, W - M, ry + 5.6);
-      doc.link(M, ry - 6, CW, tocH, { pageNumber: pages[i] });
+      f('B', 11.5 * Math.max(tz, 0.8), C.ink); doc.text('Tr. ' + pages[i], W - M, ry, { baseline: 'middle', align: 'right' });
+      doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6 * tz, W - M, ry + 5.6 * tz);
+      doc.link(M, ry - 6 * tz, CW, tocH, { pageNumber: pages[i] });
       try { doc.outline.add(null, s.name, { pageNumber: pages[i] }); } catch (e) {}
     });
     // mục cuối: hướng dẫn sử dụng file
@@ -450,18 +451,18 @@ window.QuoteBuilder = (() => {
       const ry = tocY + sections.length * tocH, i = sections.length;
       if (ry <= bottom - 6) {
         const gt = GUIDE.toUpperCase();
-        doc.setFillColor(...C.yellow); doc.roundedRect(M, ry - 4.6, 8, 8, 1.5, 1.5, 'F');
-        f('B', 9.5, C.ink); doc.text(String(i + 1), M + 4, ry - 0.6, { align: 'center', baseline: 'middle' });
-        let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(gt) > CW - (phone ? 30 : 62)) f('S', --ts2);
+        doc.setFillColor(...C.yellow); doc.roundedRect(M, ry - 4.6 * tz, 8 * tz, 8 * tz, 1.5, 1.5, 'F');
+        f('B', 9.5 * Math.max(tz, 0.8), C.ink); doc.text(String(i + 1), M + 4 * tz, ry - 0.6 * tz, { align: 'center', baseline: 'middle' });
+        let ts2 = Math.round(11.5 * Math.max(tz, 0.8)); f('S', ts2); while (ts2 > 8 && doc.getTextWidth(gt) > CW - (phone ? 30 : 62)) f('S', --ts2);
         f('S', ts2, C.ink); doc.text(gt, M + 12, ry, { baseline: 'middle' });
-        f('B', 11.5, C.ink); doc.text('Tr. ' + guidePage, W - M, ry, { baseline: 'middle', align: 'right' });
-        doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6, W - M, ry + 5.6);
-        doc.link(M, ry - 6, CW, tocH, { pageNumber: guidePage });
+        f('B', 11.5 * Math.max(tz, 0.8), C.ink); doc.text('Tr. ' + guidePage, W - M, ry, { baseline: 'middle', align: 'right' });
+        doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6 * tz, W - M, ry + 5.6 * tz);
+        doc.link(M, ry - 6 * tz, CW, tocH, { pageNumber: guidePage });
       }
       try { doc.outline.add(null, GUIDE, { pageNumber: guidePage }); } catch (e) {}
     }
     // chú thích
-    const ly = Math.min(tocY + (sections.length + 1) * tocH + 6, bottom - 10);
+    const ly = Math.min(tocY + (sections.length + 1) * tocH, bottom - 16);
     f('R', 8.5, C.soft); doc.text('Ký hiệu:', M, ly + 2.6);
     let lx = M + 16, lyy = ly;
     [['Còn hàng', C.green, C.greenBg], ['Hết hàng', C.red, C.redBg], ['Giá đã gồm VAT', C.muted, C.concrete], ['Giá chưa gồm VAT', C.amber, C.amberBg]]
