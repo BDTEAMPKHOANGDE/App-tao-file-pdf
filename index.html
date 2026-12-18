@@ -27,6 +27,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 button,.btn{font:600 16px/1 "Be Vietnam Pro",system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:12px;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .primary{background:var(--y);color:#111}
 .dark{background:#111;color:#fff;text-decoration:none;width:100%}
+:root[data-theme=dark] .dark,.dark{outline:1px solid #333}
 .ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
 button:focus-visible,.drop:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
@@ -63,6 +64,19 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
 .chips input:checked+span{background:var(--y);border-color:var(--y);color:#111}
 .seg input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
 .small{min-height:44px;font-size:14px;margin-top:14px}
+select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);min-height:46px}
+.hlist{display:grid;gap:10px;margin-top:14px}
+.hitem{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.hitem b{display:block;font-size:16px}
+.hitem small{display:block;color:var(--mute);font-size:13px;margin:2px 0 8px}
+.hitem .row button{min-height:40px;font-size:14px}
+.sum{margin-top:12px;border-radius:12px;background:var(--plane);padding:12px 14px;font-size:14px}
+.sum b{font-size:15px}
+.sum ul{margin:4px 0 8px;padding-left:18px}
+.sum .up{color:var(--bad)}.sum .down{color:var(--ok)}
+.zalo{background:#0068ff;color:#fff}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:10px;max-height:260px;overflow-y:auto}
+.thumbs img{width:100%;height:auto;border-radius:4px;border:1px solid var(--line);background:#fff}
 .hidden{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -71,7 +85,7 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
 <main>
   <header>
     <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 2h9l5 5v15H6z" fill="#ffe600"/><path d="M9 11h8M9 15h8M9 19h5" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg></div>
-    <strong>Bảng giá đẹp</strong><small style="color:var(--mute);margin-left:auto">bản 10</small>
+    <strong>Bảng giá đẹp</strong><small style="color:var(--mute);margin-left:auto">bản 12</small>
   </header>
   <h1>Sắp xếp bảng giá PDF</h1>
   <p class="lead">Chọn file PDF báo giá của công ty. App tự sắp lại thành bản gọn gàng, chữ to: có mục lục, ảnh rõ, giá và tình trạng hàng dễ nhìn, xem tốt trên điện thoại và máy tính.</p>
@@ -80,10 +94,10 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
     <section>
       <label class="drop" id="drop" for="file" tabindex="0">
         <svg width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" stroke="currentColor" stroke-width="1.5"/><path d="M15 2v5h5" stroke="currentColor" stroke-width="1.5"/><path d="M13 18v-7m0 0-3 3m3-3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <strong id="dropT">Chọn file PDF báo giá</strong>
-        <small id="dropS">Bấm vào đây, hoặc kéo file thả vào</small>
+        <strong id="dropT">Chọn file PDF hoặc ảnh</strong>
+        <small id="dropS">Chọn được nhiều file cùng lúc để ghép thành 1 file PDF</small>
       </label>
-      <input type="file" id="file" accept="application/pdf,.pdf">
+      <input type="file" id="file" accept="application/pdf,.pdf,image/*" multiple>
 
       <div class="panel hidden" id="work" style="margin-top:16px">
         <div id="prog">
@@ -104,6 +118,16 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
           <button class="ghost" id="share" type="button" style="width:100%;margin-top:10px">Mở PDF để chia sẻ (Zalo, Tệp)</button>
           <p class="msg" id="saveMsg"></p>
           <div id="openWrap" class="hidden" style="margin-top:10px"><a class="btn dark" id="openLink" href="#" target="_blank" rel="noopener">Mở file PDF</a></div>
+          <div class="row" style="margin-top:10px">
+            <button class="zalo" id="zaloPdf" type="button">Gửi PDF qua Zalo</button>
+            <button class="ghost" id="jpg" type="button">Xuất ảnh JPG</button>
+          </div>
+          <div id="jpgBox" class="hidden">
+            <p class="msg" id="jpgMsg"></p>
+            <div class="bar hidden" id="jpgBar"><i id="jpgB"></i></div>
+            <div class="row" id="jpgBtns" style="margin-top:8px"></div>
+            <div class="thumbs" id="jpgThumbs"></div>
+          </div>
           <div class="filter">
             <h2>Khổ giấy</h2>
             <div class="seg" role="radiogroup" style="margin-top:8px">
@@ -125,6 +149,24 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
             <div class="chips" id="fSec"></div>
             <button class="ghost small" id="fReset" type="button">Bỏ lọc</button>
           </div>
+          <div class="filter" id="hSaveBox">
+            <h2>Lưu vào lịch sử</h2>
+            <p class="msg" style="margin:0 0 6px">Lưu trên máy này để mở lại, hoặc để lần sau cập nhật giá.</p>
+            <label for="hName">Tên bản lưu</label><input type="text" id="hName">
+            <label for="hFolder">Thư mục</label>
+            <select id="hFolder"></select>
+            <input type="text" id="hNewFolder" class="hidden" placeholder="Tên thư mục mới, ví dụ: Wekome" style="margin-top:8px">
+            <button class="primary" id="hSave" type="button" style="width:100%;margin-top:12px">Lưu vào lịch sử</button>
+            <p class="msg" id="hSaveMsg"></p>
+          </div>
+          <div class="filter" id="hUpdBox">
+            <h2>Cập nhật vào bản đã lưu</h2>
+            <p class="msg" style="margin:0 0 6px">Dùng khi có file giá mới: app thêm hàng mới, đổi giá, báo hết hàng so với bản đã lưu.</p>
+            <label for="hBase">Chọn bản đã lưu</label>
+            <select id="hBase"></select>
+            <button class="dark" id="hUpd" type="button" style="margin-top:12px">Cập nhật giá và hàng</button>
+            <div class="sum hidden" id="hSum"></div>
+          </div>
           <details>
             <summary>Sửa tiêu đề, số điện thoại, Zalo, ngày</summary>
             <label for="oTitle">Tiêu đề</label><input type="text" id="oTitle">
@@ -137,6 +179,16 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
             <label class="check"><input type="checkbox" id="oNew" checked> Mỗi nhóm hàng bắt đầu trang mới</label>
           </details>
         </div>
+      </div>
+      <div class="panel" id="hist" style="margin-top:16px">
+        <h2 style="font-size:20px;margin:0 0 4px">Lịch sử trên máy này</h2>
+        <p class="msg" style="margin:0 0 10px">Các bản đã lưu chỉ nằm trên máy này. Máy khác có lịch sử riêng.</p>
+        <div class="chips" id="hFolders"></div>
+        <div class="row" style="margin-top:10px">
+          <input type="text" id="hMk" placeholder="Tên thư mục mới">
+          <button class="ghost" id="hMkBtn" type="button" style="flex:0 0 auto">Tạo thư mục</button>
+        </div>
+        <div id="hList" class="hlist"></div>
       </div>
     </section>
 
@@ -151,9 +203,11 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="fonts.js?v=10"></script>
-<script src="parse.js?v=10"></script>
-<script src="build.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="fonts.js?v=12"></script>
+<script src="parse.js?v=12"></script>
+<script src="build.js?v=12"></script>
+<script src="history.js?v=12"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

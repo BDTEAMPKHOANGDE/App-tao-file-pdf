@@ -126,16 +126,21 @@ window.QuoteBuilder = (() => {
     const tl = doc.splitTextToSize(title, CW);
     let cy = 30 + (tl.length - 1) * ts * PT * 1.15 + 9;
     f('S', 11); const sl = sub ? doc.splitTextToSize(sub, CW) : [];
-    const info = [opt.date ? 'Áp dụng từ ' + opt.date : '', nProducts + ' sản phẩm', sections.length + ' nhóm hàng'].filter(Boolean).join('  ·  ');
+    const nPics = sections.reduce((n, s) => n + (s.name === 'HÌNH ẢNH' ? s.items.length : 0), 0);
+    const info = [opt.date ? 'Áp dụng từ ' + opt.date : '', nProducts ? nProducts + ' sản phẩm' : '', nPics ? nPics + ' ảnh' : '', sections.length + ' nhóm hàng'].filter(Boolean).join('  ·  ');
     f('R', 9); const nl = opt.note ? doc.splitTextToSize(opt.note, CW) : [];
+    const ch = data.changes;
+    const chTxt = ch ? 'Cập nhật: ' + [ch.added && ch.added + ' hàng mới', ch.up && ch.up + ' tăng giá', ch.down && ch.down + ' giảm giá', ch.out && ch.out + ' mới hết hàng', ch.back && ch.back + ' có hàng lại'].filter(Boolean).join(' · ') : '';
+    f('S', 9); const chl = chTxt && ch && (ch.added || ch.up || ch.down || ch.out || ch.back) ? doc.splitTextToSize(chTxt, CW) : [];
     f('S', 9.5); const cl = opt.contact ? doc.splitTextToSize(opt.contact, CW) : [];
-    const bandH = cy + sl.length * lh(11) + (nl.length ? nl.length * lh(9) + 1 : 0) + 6 + cl.length * lh(9.5) + 8 + (hasCt ? 11 : 0);
+    const bandH = cy + sl.length * lh(11) + (nl.length ? nl.length * lh(9) + 1 : 0) + 6 + cl.length * lh(9.5) + 8 + (hasCt ? 11 : 0) + (chl.length ? chl.length * lh(9) + 2 : 0);
     doc.setFillColor(...C.ink); doc.rect(0, 0, W, bandH, 'F');
     doc.setFillColor(...C.yellow); doc.rect(M, 16, 14, 2.2, 'F');
     f('B', ts, C.white); doc.text(tl, M, 30, { lineHeightFactor: 1.15 });
     if (sl.length) { f('S', 11, C.yellow); doc.text(sl, M, cy, { lineHeightFactor: 1.32 }); cy += sl.length * lh(11) + 2; }
     if (nl.length) { f('R', 9, [235, 225, 150]); doc.text(nl, M, cy - 0.5, { lineHeightFactor: 1.32 }); cy += nl.length * lh(9) + 1; }
     f('R', 9.5, [210, 210, 210]); doc.text(info, M, cy + 2);
+    if (chl.length) { f('S', 9, C.yellow); doc.text(chl, M, cy + 8, { lineHeightFactor: 1.32 }); cy += chl.length * lh(9) + 2; }
     if (cl.length) { f('S', 9.5, C.white); doc.text(cl, M, cy + 8, { lineHeightFactor: 1.32 }); }
     if (hasCt) ctButtons(M, bandH - 11, 10);
 
@@ -203,8 +208,10 @@ window.QuoteBuilder = (() => {
     }
 
     // giá, có hỗ trợ dạng "17000 SALE 13.000" (giá cũ gạch ngang)
-    function priceText(raw, x, by, size, align) {
-      const m = (raw || '').match(/^\s*([\d.,]+)\s*(?:đ|vnđ|vnd)?\s*SALE\s*(?:CÒN\s*)?([\d.,]+)/i);
+    function priceText(raw, x, by, size, align, prev) {
+      let m = (raw || '').match(/^\s*([\d.,]+)\s*(?:đ|vnđ|vnd)?\s*SALE\s*(?:CÒN\s*)?([\d.,]+)/i);
+      let tag = 'SALE';
+      if (!m && prev) { const pm = (prev || '').match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,})/); if (pm) { m = [0, pm[1], raw]; tag = ''; } }
       const now = m ? fmtPrice(m[2]) : (fmtPrice(raw) || (align === 'left' ? 'Liên hệ' : '—'));
       f('B', size, C.ink); const nw = doc.getTextWidth(now);
       const nx = align === 'right' ? x - nw : x;
@@ -215,7 +222,7 @@ window.QuoteBuilder = (() => {
         const ox = align === 'right' ? nx - ow - 2 : nx + nw + 2.5;
         doc.text(old, ox, by); doc.setDrawColor(...C.soft); doc.setLineWidth(0.25);
         doc.line(ox, by - os * PT * 0.32, ox + ow, by - os * PT * 0.32);
-        f('B', 6.5, C.red); doc.text('SALE', align === 'right' ? ox - doc.getTextWidth('SALE') - 1.5 : ox + ow + 2, by);
+        if (tag) { f('B', 6.5, C.red); doc.text(tag, align === 'right' ? ox - doc.getTextWidth(tag) - 1.5 : ox + ow + 2, by); }
       }
     }
 
@@ -235,7 +242,12 @@ window.QuoteBuilder = (() => {
       const multi = p.variants.length > 1 || p.variants[0]?.label;
       const vw = tw - (phone ? 44 : 50);
       const vrows = p.variants.map(v => { f('R', 9); const l = v.label ? doc.splitTextToSize(v.label, vw) : []; return { v, l, h: Math.max(l.length * lh(9), 5) + 3 }; });
-      let th = nameL.length * lh(11.5) + (p.vat ? 6 : 0) + (descL.length ? descL.length * lh(9) + 2 : 0) + 2;
+      const badges = [];
+      if (p.chg === 'new') badges.push(['Hàng mới', C.ink, C.yellow]);
+      if (p.variants.some(v => v.chg === 'up')) badges.push(['Tăng giá', C.white, C.red]);
+      if (p.variants.some(v => v.chg === 'down')) badges.push(['Giảm giá', C.white, C.green]);
+      if (p.variants.some(v => v.nowOut)) badges.push(['Mới hết hàng', C.red, C.redBg]);
+      let th = nameL.length * lh(11.5) + (p.vat || badges.length ? 6 : 0) + (descL.length ? descL.length * lh(9) + 2 : 0) + 2;
       th += multi ? vrows.reduce((s, r) => s + r.h, 0) + 2 : 14;
       const ch = (phone ? tOff + th : Math.max(imgH, th)) + pad * 2;
       ensure(ch + 4);
@@ -261,13 +273,18 @@ window.QuoteBuilder = (() => {
       let ty = y0 + pad + 4 + tOff;
       f('B', 11.5, C.ink); doc.text(nameL, tx, ty, { lineHeightFactor: 1.32 });
       ty += (nameL.length - 1) * lh(11.5) + 2;
-      if (p.vat) { const v = p.vat === 'yes' ? ['Giá đã gồm VAT', C.muted, C.concrete] : ['Giá chưa gồm VAT', C.amber, C.amberBg]; pill(tx, ty, v[0], v[1], v[2]); ty += 6; }
+      if (p.vat || badges.length) {
+        let bx = tx;
+        for (const b of badges) bx += pill(bx, ty, b[0], b[1], b[2]).w + 1.5;
+        if (p.vat) { const v = p.vat === 'yes' ? ['Giá đã gồm VAT', C.muted, C.concrete] : ['Giá chưa gồm VAT', C.amber, C.amberBg]; pill(bx, ty, v[0], v[1], v[2]); }
+        ty += 6;
+      }
       if (descL.length) { f('R', 9, C.muted); doc.text(descL, tx, ty + 3, { lineHeightFactor: 1.32 }); ty += descL.length * lh(9) + 2; }
       ty += 1;
       if (!multi) {
         const v = p.variants[0] || {};
         f('R', 7.5, C.soft); doc.text('Giá buôn', tx, ty + 2.6);
-        priceText(v.price, tx, ty + 9.4, 15, 'left');
+        priceText(v.price, tx, ty + 9.4, 15, 'left', v.old);
         const st = statusOf(v.status); if (st) pill(W - M - pad, ty + 5, st.t, st.fg, st.bg, 8, 'right');
       } else {
         doc.setDrawColor(...C.line); doc.setLineWidth(0.25);
@@ -275,7 +292,7 @@ window.QuoteBuilder = (() => {
           doc.line(tx, ty, W - M - pad, ty);
           const mid = ty + r.h / 2;
           if (r.l.length) { f('R', 9, C.ink); doc.text(r.l, tx, mid - (r.l.length - 1) * lh(9) / 2 + 9 * PT * 0.36, { lineHeightFactor: 1.32 }); }
-          priceText(r.v.price, W - M - pad - 22, mid + 10.5 * PT * 0.36, 10.5, 'right');
+          priceText(r.v.price, W - M - pad - 22, mid + 10.5 * PT * 0.36, 10.5, 'right', r.v.old);
           const st = statusOf(r.v.status); if (st) pill(W - M - pad, mid - 2.2, st.t.replace(' hàng', ''), st.fg, st.bg, 7.5, 'right');
           ty += r.h;
         }
@@ -292,7 +309,7 @@ window.QuoteBuilder = (() => {
       let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(s.name) > CW - (phone ? 30 : 62)) f('S', --ts2);
       f('S', ts2, C.ink); doc.text(s.name, M + 12, ry, { baseline: 'middle' });
       const np = s.items.filter(x => x.type === 'product').length;
-      if (!phone) { f('R', 9, C.soft); doc.text(np ? np + ' sản phẩm' : 'Xem bảng', W - M - 18, ry, { baseline: 'middle', align: 'right' }); }
+      if (!phone) { f('R', 9, C.soft); doc.text(np ? np + ' sản phẩm' : (s.name === 'HÌNH ẢNH' ? s.items.length + ' ảnh' : 'Xem bảng'), W - M - 18, ry, { baseline: 'middle', align: 'right' }); }
       f('B', 11.5, C.ink); doc.text('Tr. ' + pages[i], W - M, ry, { baseline: 'middle', align: 'right' });
       doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6, W - M, ry + 5.6);
       doc.link(M, ry - 6, CW, tocH, { pageNumber: pages[i] });

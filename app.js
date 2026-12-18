@@ -1,6 +1,6 @@
 {
   const $ = id => document.getElementById(id);
-  let data = null, out = null, fileName = 'bang-gia', dl = null, timer = null, busy = false;
+  let data = null, fileData = null, out = null, fileName = 'bang-gia', dl = null, timer = null, busy = false;
   if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   // Lấy quyền lưu file của Claude. window.claude có thể xuất hiện muộn, nên thử lại vài lần.
   let dlP = null;
@@ -37,28 +37,83 @@
   }
   function changed() { if (!data) return; clearTimeout(timer); timer = setTimeout(rebuild, 600); }
 
-  async function handle(file) {
-    if (!file || busy) return;
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { $('dropS').textContent = 'File này không phải PDF. Hãy chọn file .pdf'; return; }
-    busy = true;
-    fileName = file.name.replace(/\.pdf$/i, '');
-    $('dropT').textContent = file.name; $('dropS').textContent = 'Bấm để chọn file khác';
-    show('work', true); show('prog', true); show('done', false);
-    $('progT').textContent = 'Đang đọc file…'; $('progB').style.width = '0%'; $('progS').classList.remove('err');
-    $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Đang sắp xếp…';
+  const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+  const isImg = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name);
+
+  // Đọc một ảnh, thu nhỏ nếu quá lớn, đổi sang JPG để đưa vào PDF
+  async function readImage(file) {
+    const url = URL.createObjectURL(file);
     try {
-      data = await QuoteParser.parse(file, (i, n) => {
-        $('progT').textContent = `Đang đọc trang ${i} / ${n}`;
-        $('progB').style.width = Math.round((i - 1) / n * 100) + '%';
-      });
-      if (!data.sections.length) throw new Error('empty');
+      const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+      const k = Math.min(1, 1800 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+      const r = { url: c.toDataURL('image/jpeg', 0.9), w: c.width, h: c.height };
+      c.width = c.height = 0;
+      return r;
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  // Ghép kết quả của nhiều file: nhóm hàng trùng tên thì nối tiếp nhau
+  function merge(all, part) {
+    if (!all.title && part.title) all.title = part.title;
+    for (const n of part.notes || []) if (!all.notes.includes(n)) all.notes.push(n);
+    for (const s of part.sections) {
+      const t = all.sections.find(x => x.name === s.name);
+      if (t) t.items.push(...s.items); else all.sections.push({ name: s.name, items: s.items.slice() });
+    }
+    all.pages += part.pages || 0;
+  }
+
+  async function handle(input) {
+    const files = [...(input && input.length !== undefined ? input : [input])].filter(Boolean);
+    if (!files.length || busy) return;
+    const ok = files.filter(f => isPdf(f) || isImg(f));
+    if (!ok.length) { $('dropS').textContent = 'Hãy chọn file PDF hoặc ảnh (JPG, PNG).'; return; }
+    busy = true;
+    const first = ok.find(isPdf) || ok[0];
+    fileName = ok.length > 1 ? first.name.replace(/\.[^.]+$/, '') + ' (ghép ' + ok.length + ' file)' : first.name.replace(/\.[^.]+$/, '');
+    $('dropT').textContent = ok.length > 1 ? ok.length + ' file đã chọn' : ok[0].name;
+    $('dropS').textContent = ok.length > 1 ? ok.map(f => f.name).join(', ') : 'Bấm để chọn file khác';
+    show('work', true); show('prog', true); show('done', false); show('jpgBox', false);
+    $('progT').textContent = 'Đang đọc file…'; $('progB').style.width = '0%'; $('progS').classList.remove('err');
+    $('progS').textContent = 'Mỗi trang mất khoảng một giây.';
+    $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Đang sắp xếp…';
+    const all = { title: '', notes: [], sections: [], pages: 0 };
+    const bad = [];
+    try {
+      for (let fi = 0; fi < ok.length; fi++) {
+        const f = ok[fi], pre = ok.length > 1 ? `File ${fi + 1}/${ok.length} · ` : '';
+        try {
+          if (isPdf(f)) {
+            const d = await QuoteParser.parse(f, (i, n) => {
+              $('progT').textContent = `${pre}Đang đọc trang ${i} / ${n}`;
+              $('progB').style.width = Math.round((fi + (i - 1) / n) / ok.length * 100) + '%';
+            });
+            merge(all, d);
+          } else {
+            $('progT').textContent = `${pre}Đang đọc ảnh`;
+            const img = await readImage(f);
+            merge(all, { sections: [{ name: 'HÌNH ẢNH', items: [{ type: 'pic', img, wide: true }] }] });
+          }
+        } catch (e) { console.error(e); bad.push(f.name); }
+        $('progB').style.width = Math.round((fi + 1) / ok.length * 100) + '%';
+      }
+      all.sections = all.sections.filter(s => s.items.length);
+      if (!all.sections.length) throw new Error(bad.length ? 'bad' : 'empty');
+      if (!all.title) all.title = 'BẢNG GIÁ';
+      data = all; fileData = all;
       fillSections();
+      $('hName').value = fileName; $('hSum').textContent = ''; show('hSum', false);
       $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
       // dùng lại chữ anh đã gõ lần trước (lưu trên máy này)
       try { const sv = JSON.parse(localStorage.getItem('bgd-text') || '{}'); for (const k in sv) if (sv[k] && $(k)) $(k).value = sv[k]; } catch (e) {}
-      $('progB').style.width = '100%'; $('progT').textContent = 'Đang tạo bản PDF mới…';
+      $('progT').textContent = 'Đang tạo bản PDF mới…';
       await rebuild();
       show('prog', false); show('done', true);
+      if (bad.length) { $('saveMsg').textContent = 'Không đọc được: ' + bad.join(', ') + '. Các file còn lại đã ghép xong.'; $('saveMsg').classList.add('err'); }
     } catch (e) {
       console.error(e);
       $('progT').textContent = 'Không đọc được file này';
@@ -77,7 +132,7 @@
     if (nf) { $('sP').textContent = 0; $('sS').textContent = 0; $('sG').textContent = 0; $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Không có sản phẩm nào khớp bộ lọc.'; $('pvH').textContent = 'Xem trước'; return; }
     window.__out = out; window.__data = data;
     $('sP').textContent = out.products; $('sS').textContent = out.sections; $('sG').textContent = out.pages;
-    $('saveMsg').textContent = ''; show('openWrap', false);
+    $('saveMsg').textContent = ''; $('saveMsg').classList.remove('err'); show('openWrap', false); resetJpg();
     await preview(out.blob);
   }
 
@@ -176,13 +231,184 @@
     return makeLink(); // trong app Claude: thử cách mở file PDF
   }
 
-  $('file').addEventListener('change', e => { handle(e.target.files[0]); e.target.value = ''; });
+  $('file').addEventListener('change', e => { handle([...e.target.files]); e.target.value = ''; });
   const drop = $('drop');
   drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('on'); }));
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('on'); }));
-  drop.addEventListener('drop', e => handle(e.dataTransfer.files[0]));
+  drop.addEventListener('drop', e => handle([...e.dataTransfer.files]));
+  // ---- Xuất ảnh JPG từng trang + gửi sang Zalo ----
+  let jpgs = [], jpgUrls = [], jpgBusy = false;
+  function resetJpg() {
+    jpgUrls.forEach(u => URL.revokeObjectURL(u)); jpgs = []; jpgUrls = [];
+    if ($('jpgBox')) { show('jpgBox', false); $('jpgBtns').textContent = ''; $('jpgThumbs').textContent = ''; }
+  }
+  async function makeJpg() {
+    if (!out || jpgBusy) return;
+    jpgBusy = true; resetJpg(); show('jpgBox', true); show('jpgBar', true);
+    const msg = $('jpgMsg'); msg.classList.remove('err');
+    try {
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await out.blob.arrayBuffer()), verbosity: 0 }).promise;
+      const n = doc.numPages, base = fileName.replace(/[\\/:*?"<>|]/g, '');
+      for (let i = 1; i <= n; i++) {
+        msg.textContent = `Đang tạo ảnh trang ${i} / ${n}…`; $('jpgB').style.width = Math.round(i / n * 100) + '%';
+        const page = await doc.getPage(i);
+        const v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 1080 / v1.width });
+        const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: x, viewport: vp }).promise;
+        const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+        c.width = c.height = 0;
+        const name = `${base} - trang ${String(i).padStart(2, '0')}.jpg`;
+        jpgs.push(new File([b], name, { type: 'image/jpeg' }));
+        const u = URL.createObjectURL(b); jpgUrls.push(u);
+        const im = document.createElement('img'); im.src = u; im.alt = 'Trang ' + i; $('jpgThumbs').append(im);
+      }
+      doc.destroy();
+      show('jpgBar', false);
+      const canSh = !!(navigator.canShare && navigator.canShare({ files: jpgs.slice(0, 1) }));
+      const per = canSh ? 20 : 1e9, box = $('jpgBtns');
+      for (let k = 0; k < jpgs.length; k += per) {
+        const part = jpgs.slice(k, k + per);
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'zalo';
+        btn.textContent = !canSh ? 'Tải ' + jpgs.length + ' ảnh về máy' : jpgs.length <= per ? 'Gửi ' + jpgs.length + ' ảnh sang Zalo' : `Gửi ảnh ${k + 1}–${k + part.length}`;
+        btn.addEventListener('click', () => shareFiles(part, msg));
+        box.append(btn);
+      }
+      msg.textContent = `Đã tạo ${jpgs.length} ảnh JPG (mỗi trang một ảnh).` + (jpgs.length > per ? ' Zalo gửi tốt nhất mỗi lần 20 ảnh, nên em chia thành nhiều nút.' : '') + (canSh ? ' Bấm nút xanh, rồi chọn Zalo trong bảng chia sẻ.' : '');
+    } catch (e) { console.error(e); msg.textContent = 'Chưa tạo được ảnh, hãy thử lại.'; msg.classList.add('err'); show('jpgBar', false); }
+    jpgBusy = false;
+  }
+  // Mở bảng Chia sẻ của máy (có Zalo). Máy tính không có bảng này thì tải file về.
+  async function shareFiles(files, msg) {
+    msg.classList.remove('err');
+    if (window.claude) { msg.textContent = 'Trong app Claude chưa gửi file được. Anh mở app bằng Safari để gửi nhé.'; msg.classList.add('err'); return; }
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files }); msg.textContent = 'Xong.'; return; }
+      catch (e) { if (e && e.name === 'AbortError') { msg.textContent = 'Bạn đã đóng bảng chia sẻ.'; return; } }
+    }
+    // máy tính: 1 file thì tải thẳng, nhiều file thì gói thành 1 file .zip
+    let blob = files[0], name = files[0].name;
+    if (files.length > 1 && window.JSZip) {
+      msg.textContent = 'Đang gói ảnh thành 1 file…';
+      const z = new JSZip(); files.forEach(f => z.file(f.name, f));
+      blob = await z.generateAsync({ type: 'blob', mimeType: 'application/zip' }); name = fileName + ' - anh JPG.zip';
+    }
+    const a = document.createElement('a'); const u = URL.createObjectURL(blob);
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 10000);
+    msg.textContent = files.length > 1 && blob !== files[0] ? 'Máy này không có bảng chia sẻ, em đã tải ' + files.length + ' ảnh về máy trong 1 file .zip.' : 'Máy này không có bảng chia sẻ, em đã tải file về máy.';
+  }
+  async function zaloPdf() {
+    if (!out) return;
+    let file = null;
+    try { file = new File([out.blob], pdfName(), { type: 'application/pdf' }); } catch (e) {}
+    if (file) await shareFiles([file], $('saveMsg'));
+  }
+
+  // ---- Lịch sử trên máy này ----
+  const H = window.QuoteHistory;
+  let hSel = '', hDelArm = '';
+  const fmtDate = t => { const d = new Date(t); const p = n => String(n).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const chText = c => c ? [c.added && c.added + ' mới', c.up && c.up + ' tăng giá', c.down && c.down + ' giảm giá', c.out && c.out + ' hết hàng'].filter(Boolean).join(', ') : '';
+  async function refreshHistory() {
+    if (!H || !window.indexedDB) { $('hist').querySelector('.msg').textContent = 'Máy này không cho lưu lịch sử.'; return; }
+    let fl = [], ls = [];
+    try { fl = await H.folders(); ls = await H.list(); } catch (e) { console.error(e); $('hist').querySelector('.msg').textContent = 'Không mở được lịch sử trên máy này (có thể đang ở chế độ duyệt riêng tư).'; return; }
+    // chip thư mục
+    const fc = $('hFolders'); fc.textContent = '';
+    [['', 'Tất cả (' + ls.length + ')'], ...fl.map(f => [f, f + ' (' + ls.filter(x => x.folder === f).length + ')'])].forEach(([v, t]) => {
+      const l = el('label'), c = el('input'), sp = el('span', null, t);
+      c.type = 'radio'; c.name = 'hF'; c.checked = v === hSel; c.addEventListener('change', () => { hSel = v; refreshHistory(); });
+      l.append(c, sp); fc.append(l);
+    });
+    // danh sách
+    const box = $('hList'); box.textContent = '';
+    const shown = ls.filter(x => !hSel || x.folder === hSel);
+    if (!shown.length) box.append(el('p', 'msg', ls.length ? 'Thư mục này chưa có bản nào.' : 'Chưa có bản nào. Tạo PDF xong, bấm "Lưu vào lịch sử".'));
+    for (const m of shown) {
+      const it = el('div', 'hitem');
+      it.append(el('b', null, m.name));
+      it.append(el('small', null, [m.folder ? 'Thư mục: ' + m.folder : 'Không thư mục', fmtDate(m.createdAt), m.products ? m.products + ' sản phẩm' : '', chText(m.changes)].filter(Boolean).join(' · ')));
+      const row = el('div', 'row');
+      const bo = el('button', 'ghost', 'Mở'); bo.type = 'button'; bo.addEventListener('click', () => openEntry(m));
+      const bd = el('button', 'ghost', hDelArm === m.id ? 'Bấm lần nữa để xoá' : 'Xoá'); bd.type = 'button';
+      bd.addEventListener('click', async () => { if (hDelArm !== m.id) { hDelArm = m.id; return refreshHistory(); } hDelArm = ''; await H.remove(m.id); refreshHistory(); });
+      row.append(bo, bd); it.append(row); box.append(it);
+    }
+    // ô chọn thư mục khi lưu
+    const last = (() => { try { return localStorage.getItem('bgd-folder') || ''; } catch (e) { return ''; } })();
+    const sel = $('hFolder'), keep = sel.value; sel.textContent = '';
+    sel.append(new Option('Không thư mục', ''));
+    fl.forEach(f => sel.append(new Option(f, f)));
+    sel.append(new Option('+ Tạo thư mục mới…', '__new'));
+    sel.value = keep && [...sel.options].some(o => o.value === keep) ? keep : (fl.includes(last) ? last : '');
+    show('hNewFolder', sel.value === '__new');
+    // ô chọn bản để cập nhật
+    const bs = $('hBase'), bk = bs.value; bs.textContent = '';
+    if (!ls.length) bs.append(new Option('Chưa có bản nào được lưu', ''));
+    ls.forEach(m => bs.append(new Option(`${m.name}${m.folder ? ' · ' + m.folder : ''} · ${fmtDate(m.createdAt)}`, m.id)));
+    if (bk && [...bs.options].some(o => o.value === bk)) bs.value = bk;
+    $('hUpd').disabled = !ls.length;
+  }
+  async function openEntry(m) {
+    const e = await H.get(m.id); if (!e) return;
+    data = e.data; fileData = e.data; fileName = m.name;
+    const o = e.opts || {};
+    const map = { oTitle: 'title', oSub: 'subtitle', oNote: 'note', oDate: 'date', oPhone: 'phone', oZalo: 'zalo', oContact: 'contact' };
+    for (const k in map) if (o[map[k]] != null) $(k).value = o[map[k]];
+    $('dropT').textContent = m.name; $('dropS').textContent = 'Mở từ lịch sử · bấm để chọn file khác';
+    show('work', true); show('prog', false); show('done', true);
+    fillSections(); $('hName').value = m.name; show('hSum', false);
+    await rebuild();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  $('hFolder').addEventListener('change', () => show('hNewFolder', $('hFolder').value === '__new'));
+  $('hMkBtn').addEventListener('click', async () => {
+    const n = $('hMk').value.trim(); if (!n) return;
+    await H.addFolder(n); $('hMk').value = ''; hSel = n; await refreshHistory();
+  });
+  $('hSave').addEventListener('click', async () => {
+    if (!data || !out) return;
+    const msg = $('hSaveMsg'); msg.classList.remove('err');
+    let folder = $('hFolder').value;
+    if (folder === '__new') { folder = $('hNewFolder').value.trim(); if (!folder) { msg.textContent = 'Anh gõ tên thư mục mới trước nhé.'; msg.classList.add('err'); return; } }
+    const name = $('hName').value.trim() || fileName;
+    try {
+      await H.save({ name, folder, data, opts: opts(), products: out.products, changes: data.changes });
+      try { localStorage.setItem('bgd-folder', folder); } catch (e) {}
+      $('hNewFolder').value = ''; $('hFolder').value = folder;
+      msg.textContent = 'Đã lưu "' + name + '"' + (folder ? ' vào thư mục ' + folder : '') + '.';
+      await refreshHistory(); $('hFolder').value = folder;
+    } catch (e) { console.error(e); msg.textContent = 'Chưa lưu được. Máy có thể đã hết chỗ trống.'; msg.classList.add('err'); }
+  });
+  $('hUpd').addEventListener('click', async () => {
+    const id = $('hBase').value; if (!id || !fileData) return;
+    const e = await H.get(id); if (!e) return;
+    const meta = (await H.list()).find(x => x.id === id) || {};
+    const { data: nd, sum } = H.update(e.data, fileData);
+    data = nd; fillSections(); await rebuild();
+    // tóm tắt thay đổi
+    const box = $('hSum'); box.textContent = ''; show('hSum', true);
+    const total = sum.added.length + sum.up.length + sum.down.length + sum.out.length + sum.back.length;
+    box.append(el('b', null, total ? `So với "${meta.name || 'bản đã lưu'}": ${chText(data.changes)}${sum.back.length ? ', ' + sum.back.length + ' có hàng lại' : ''}.` : `Không có thay đổi so với "${meta.name || 'bản đã lưu'}".`));
+    [['Hàng mới', sum.added, ''], ['Tăng giá', sum.up, 'up'], ['Giảm giá', sum.down, 'down'], ['Mới hết hàng', sum.out, 'up'], ['Có hàng lại', sum.back, 'down']].forEach(([t, arr, c]) => {
+      if (!arr.length) return;
+      box.append(el('div', c, t + ' (' + arr.length + ')'));
+      const ul = el('ul'); arr.slice(0, 8).forEach(n => ul.append(el('li', null, n)));
+      if (arr.length > 8) ul.append(el('li', null, 'và ' + (arr.length - 8) + ' sản phẩm khác'));
+      box.append(ul);
+    });
+    box.append(el('p', 'msg', 'Trong PDF, sản phẩm thay đổi có nhãn "Hàng mới", "Tăng giá", "Giảm giá", "Mới hết hàng", kèm giá cũ gạch ngang. Bấm "Lưu vào lịch sử" để lưu bản đã cập nhật.'));
+    const d = new Date(); $('hName').value = (meta.name || fileName).replace(/\s*\(cập nhật.*\)$/, '') + ` (cập nhật ${d.getDate()}/${d.getMonth() + 1})`;
+    if (meta.folder != null) $('hFolder').value = meta.folder;
+  });
+  refreshHistory();
+
   $('save').addEventListener('click', save);
+  $('jpg').addEventListener('click', makeJpg);
+  $('zaloPdf').addEventListener('click', zaloPdf);
   $('share').addEventListener('click', makeLink);
   $('again').addEventListener('click', () => $('file').click());
   const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };

@@ -18,7 +18,7 @@ Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên má
 ## 2. Kho mã
 
 - GitHub: https://github.com/bdteampkhoangde/app-tao-file-pdf (nhánh `main`, kho **công khai**).
-- Bản mới nhất: **bản 10** (commit `db179ad` "Bản 10: tải PDF chạy tốt khi mở bằng Safari").
+- Bản mới nhất: **bản 12** (lịch sử lưu trên máy có thư mục, cập nhật giá/hàng mới/hết hàng từ file mới).
 - Bản sao mã ở thư mục dự án Claude: `/mnt/project-files/bang-gia/ma-app/` (giống kho; `index.html` ở đó có thêm 1 dòng `<script type="module">` do nền tảng artifact tự chèn, **không** đưa dòng đó vào kho).
 - App cũng từng chạy dưới dạng artifact Claude: https://claude.ai/artifact/Dmk2HFTXxYWCiQiVsmdNBD
 
@@ -26,10 +26,11 @@ Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên má
 
 | File | Việc |
 |---|---|
-| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 10"** ở góc trên bên phải. Nạp pdf.js 3.11.174 và jsPDF 2.5.1 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `app.js` kèm `?v=10` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
-| `parse.js` | `window.QuoteParser.parse(file, onProgress)`: đọc PDF gốc bằng pdf.js. Quét đường kẻ bảng và ảnh trong từng trang (`scanOps`), gom chữ theo dòng, cắt ảnh sản phẩm ở độ phân giải 3x (216 dpi). Trả về `{ title, notes, sections: [{ name, items }], pages }`. Mỗi item là `{type:'product', no, name, vat, pics, desc, variants:[{label, price, status}]}` hoặc `{type:'block', img}` (phần không phải bảng sản phẩm, giữ dạng ảnh). Bảng phụ như **Cường lực** được tách đôi theo đường kẻ giữa để in to gấp đôi. |
+| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 12"** ở góc trên bên phải. Nạp pdf.js 3.11.174, jsPDF 2.5.1 và JSZip 3.10.1 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `history.js`, `app.js` kèm `?v=12` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
+| `parse.js` | `window.QuoteParser.parse(file, onProgress)`: đọc PDF gốc bằng pdf.js. Quét đường kẻ bảng và ảnh trong từng trang (`scanOps`), gom chữ theo dòng, cắt ảnh sản phẩm ở độ phân giải 3x (216 dpi). Trả về `{ title, notes, sections: [{ name, items }], pages }`. Mỗi item là `{type:'product', no, name, vat, pics, desc, variants:[{label, price, status}]}` hoặc `{type:'block', img}` (phần không phải bảng sản phẩm, giữ dạng ảnh), `{type:'title', text}` và `{type:'pic', img, wide}` (bảng Cường lực tách thành tên + ảnh). Bảng phụ như **Cường lực** được tách đôi theo đường kẻ giữa để in to gấp đôi. |
 | `build.js` | `window.QuoteBuilder.build(data, opt)`: dựng PDF mới bằng jsPDF. Khổ **điện thoại 120×250 mm** (mặc định) hoặc **A4 210×297 mm**. Trang bìa + mục lục có liên kết, thanh tên nhóm hàng ở đầu mỗi trang, thẻ sản phẩm (ảnh, số thứ tự, tên, VAT, mô tả, giá, tình trạng màu), nút Gọi/Zalo, chân trang. Áp dụng bộ lọc. Trả về `{ blob, pages, products, sections }`. |
-| `app.js` | Xử lý giao diện: chọn/kéo thả file, thanh tiến trình, bộ lọc, khổ giấy, ô sửa chữ (tự nhớ vào `localStorage` khoá `bgd-text`), xem trước từng trang bằng canvas (vẽ lười khi cuộn tới), nút tải và nút "Mở PDF để chia sẻ". |
+| `app.js` | Xử lý giao diện: chọn/kéo thả **nhiều file** (PDF ghép qua `merge()`, ảnh qua `readImage()` vào nhóm `HÌNH ẢNH`), xuất ảnh JPG từng trang (`makeJpg`, 1080 px) và chia sẻ (`shareFiles`: Web Share, máy tính thì tải .zip qua JSZip), thanh tiến trình, bộ lọc, khổ giấy, ô sửa chữ (tự nhớ vào `localStorage` khoá `bgd-text`), xem trước từng trang bằng canvas (vẽ lười khi cuộn tới), nút tải và nút "Mở PDF để chia sẻ". |
+| `history.js` | `window.QuoteHistory`: lưu lịch sử bằng IndexedDB `bgd-history` (kho `meta`, `data`, `folders`), mỗi máy/trình duyệt một lịch sử. Hàm `list, folders, addFolder, get, save, remove, update(base, fresh)`. `update` so theo tên (bỏ dấu): sản phẩm mới `chg='new'`, giá tăng/giảm `chg='up'/'down'` kèm `old` (giá cũ), mới hết hàng `nowOut`; trả về `{data, sum:{added, up, down, out, back}}`. `build.js` vẽ nhãn Hàng mới/Tăng giá/Giảm giá/Mới hết hàng, giá cũ gạch ngang, dòng tóm tắt ở bìa từ `data.changes`. |
 | `fonts.js` | `window.BVP = { Regular, SemiBold, Bold }`: phông **Be Vietnam Pro** dạng base64 nhúng vào PDF để hiện đúng tiếng Việt. File lớn (~187 KB), không cần sửa. |
 | `README.md` | Hướng dẫn dùng bằng tiếng Việt cho người dùng. |
 | `vi-du/` | `bang-gia-mau.pdf` (bản đầy đủ đã sắp xếp), `vi-du-loc-sac-du-phong.pdf` (bản lọc thử), `anh/` (ảnh chụp app và trang PDF). |
@@ -60,7 +61,11 @@ Kiểm tra nhanh bằng Playwright (Chromium đã cài sẵn trên máy đám m�
 8. **Bản 9:** ô **Số điện thoại** và **Số Zalo** (tự nhớ). Mỗi trang PDF và trang bìa có nút xanh lá **"Gọi 09xx…"** (`tel:`) và nút xanh dương **"Zalo 09xx…"** (`https://zalo.me/<số>`). Nút chỉ bấm được trong trình xem PDF có hỗ trợ liên kết (Tệp, Safari, Zalo).
 9. **Bản 10:** tải PDF chạy tốt khi mở app bằng **Safari / trình duyệt thường**: nút vàng dùng bảng Chia sẻ của iPhone (`navigator.share` với file), nếu không có thì tải trực tiếp (vào Tệp > Tải về). "Mở PDF để chia sẻ" mở PDF ở thẻ mới. Đã thử trên trình duyệt máy tính: tải về ngay.
 
-Mỗi lần sửa app: **tăng số bản** ở `index.html` (nhãn "bản N" và `?v=N` ở 5 thẻ script), cập nhật README nếu tính năng đổi, và báo anh cách dùng bằng tiếng Việt kèm ảnh chụp khổ iPhone (anh hay xem bằng ảnh).
+10. **Bản 11:** chọn **nhiều file PDF** cùng lúc, ghép thành 1 file (nhóm hàng trùng tên nối tiếp nhau). Chọn **ảnh** (JPG, PNG…) để đưa vào PDF: mỗi ảnh một khối rộng hết trang, trong nhóm **HÌNH ẢNH** (chưa đọc chữ trong ảnh). Nút **"Xuất ảnh JPG"**: mỗi trang thành 1 ảnh 1080 px, hiện ảnh thu nhỏ, kèm nút xanh **"Gửi ảnh sang Zalo"** (mỗi nút 20 ảnh, qua bảng Chia sẻ). Nút **"Gửi PDF qua Zalo"**. Gửi/tải chỉ chạy ở Safari/trình duyệt thường.
+
+11. **Bản 12:** **Lưu vào lịch sử** (tên, chọn thư mục hoặc tạo thư mục mới, nhớ thư mục dùng gần nhất ở `localStorage` khoá `bgd-folder`). Phần **Lịch sử trên máy này**: lọc theo thư mục, tạo thư mục, Mở, Xoá (bấm 2 lần). **Cập nhật vào bản đã lưu**: chọn file giá mới, chọn bản cũ, app thêm hàng mới, đổi giá, báo hết hàng, hiện tóm tắt và gắn nhãn trong PDF.
+
+Mỗi lần sửa app: **tăng số bản** ở `index.html` (nhãn "bản N" và `?v=N` ở 5 thẻ script của file trong kho), cập nhật README nếu tính năng đổi, và báo anh cách dùng bằng tiếng Việt kèm ảnh chụp khổ iPhone (anh hay xem bằng ảnh).
 
 ## 4. Vấn đề đã biết
 
@@ -80,8 +85,9 @@ Mỗi lần sửa app: **tăng số bản** ở `index.html` (nhãn "bản N" v�
 1. Xác nhận link GitHub Pages chạy được, rồi nhờ anh mở bằng **Safari trên iPhone**, thử chọn file và bấm "Tải PDF đẹp về máy".
 2. Điền sẵn số điện thoại / Zalo thật khi anh cung cấp (hiện app để anh tự gõ, có lưu trên máy).
 3. Thử với các file bảng giá khác (đợt sau, nhóm hàng khác) để chắc parser không lệch dòng.
-4. Cân nhắc thêm: logo công ty ở bìa, chọn màu chủ đạo, cho app chạy không cần mạng (đóng gói pdf.js/jsPDF vào kho, thêm PWA để "Thêm vào Màn hình chính").
-5. Nếu bỏ hẳn bản artifact, dọn nhánh `window.claude` trong `app.js` cho gọn.
+4. Đọc chữ trong ảnh (OCR) để biến ảnh chụp bảng giá thành sản phẩm thật; hiện ảnh chỉ được đặt nguyên vào PDF.
+5. Cân nhắc thêm: logo công ty ở bìa, chọn màu chủ đạo, cho app chạy không cần mạng (đóng gói pdf.js/jsPDF vào kho, thêm PWA để "Thêm vào Màn hình chính").
+6. Nếu bỏ hẳn bản artifact, dọn nhánh `window.claude` trong `app.js` cho gọn.
 
 ## 7. Quy tắc làm việc
 
