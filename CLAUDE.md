@@ -1,0 +1,90 @@
+# CLAUDE.md: App "Sắp xếp bảng giá PDF" (Phụ kiện Hoàng Đế - BD Team)
+
+> Hướng dẫn cho Claude Code khi làm việc trong kho này. Tóm tắt toàn bộ quá trình làm app trong dự án Claude "App tạo file PDF" (18/12/2026).
+> Người dùng: anh Nhật (GitHub `BDTEAMPKHOANGDE`). Luôn trả lời bằng **tiếng Việt**, xưng "em", gọi "anh", câu ngắn, dễ hiểu, không dùng thuật ngữ lập trình khi không cần.
+
+---
+
+## 1. Mục tiêu
+
+App chạy trên trình duyệt: anh chọn file **PDF bảng giá/báo giá của công ty** (bảng xuất từ Excel, khổ ngang, ví dụ "BẢNG GIÁ WK CHUẨN P2 15-12"), app tự sắp lại thành **một cuốn PDF chuyên nghiệp**:
+
+- Xem đẹp trên **điện thoại và máy tính**, chữ to, không phải phóng to.
+- **Không vỡ ảnh, không lệch dòng**, giao diện rõ ràng, chuyên nghiệp.
+- Dùng để gửi khách qua Zalo, Messenger, hoặc in A4.
+
+Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên máy chủ.
+
+## 2. Kho mã
+
+- GitHub: https://github.com/bdteampkhoangde/app-tao-file-pdf (nhánh `main`, kho **công khai**).
+- Bản mới nhất: **bản 10** (commit `db179ad` "Bản 10: tải PDF chạy tốt khi mở bằng Safari").
+- Bản sao mã ở thư mục dự án Claude: `/mnt/project-files/bang-gia/ma-app/` (giống kho; `index.html` ở đó có thêm 1 dòng `<script type="module">` do nền tảng artifact tự chèn, **không** đưa dòng đó vào kho).
+- App cũng từng chạy dưới dạng artifact Claude: https://claude.ai/artifact/Dmk2HFTXxYWCiQiVsmdNBD
+
+### Cấu trúc file
+
+| File | Việc |
+|---|---|
+| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 10"** ở góc trên bên phải. Nạp pdf.js 3.11.174 và jsPDF 2.5.1 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `app.js` kèm `?v=10` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
+| `parse.js` | `window.QuoteParser.parse(file, onProgress)`: đọc PDF gốc bằng pdf.js. Quét đường kẻ bảng và ảnh trong từng trang (`scanOps`), gom chữ theo dòng, cắt ảnh sản phẩm ở độ phân giải 3x (216 dpi). Trả về `{ title, notes, sections: [{ name, items }], pages }`. Mỗi item là `{type:'product', no, name, vat, pics, desc, variants:[{label, price, status}]}` hoặc `{type:'block', img}` (phần không phải bảng sản phẩm, giữ dạng ảnh). Bảng phụ như **Cường lực** được tách đôi theo đường kẻ giữa để in to gấp đôi. |
+| `build.js` | `window.QuoteBuilder.build(data, opt)`: dựng PDF mới bằng jsPDF. Khổ **điện thoại 120×250 mm** (mặc định) hoặc **A4 210×297 mm**. Trang bìa + mục lục có liên kết, thanh tên nhóm hàng ở đầu mỗi trang, thẻ sản phẩm (ảnh, số thứ tự, tên, VAT, mô tả, giá, tình trạng màu), nút Gọi/Zalo, chân trang. Áp dụng bộ lọc. Trả về `{ blob, pages, products, sections }`. |
+| `app.js` | Xử lý giao diện: chọn/kéo thả file, thanh tiến trình, bộ lọc, khổ giấy, ô sửa chữ (tự nhớ vào `localStorage` khoá `bgd-text`), xem trước từng trang bằng canvas (vẽ lười khi cuộn tới), nút tải và nút "Mở PDF để chia sẻ". |
+| `fonts.js` | `window.BVP = { Regular, SemiBold, Bold }`: phông **Be Vietnam Pro** dạng base64 nhúng vào PDF để hiện đúng tiếng Việt. File lớn (~187 KB), không cần sửa. |
+| `README.md` | Hướng dẫn dùng bằng tiếng Việt cho người dùng. |
+| `vi-du/` | `bang-gia-mau.pdf` (bản đầy đủ đã sắp xếp), `vi-du-loc-sac-du-phong.pdf` (bản lọc thử), `anh/` (ảnh chụp app và trang PDF). |
+
+### Chạy thử
+
+Không có bước build, không có `package.json`. Mở bằng máy chủ tĩnh bất kỳ:
+
+```
+npx serve .
+# hoặc
+python3 -m http.server 8000
+```
+
+Cần mạng để tải pdf.js và jsPDF từ cdnjs. File mẫu để thử: `/mnt/project-files/bang-gia/` hoặc file PDF gốc của anh (35 trang ngang, 7 nhóm hàng, 93 sản phẩm).
+
+Kiểm tra nhanh bằng Playwright (Chromium đã cài sẵn trên máy đám mây): mở trang, `setInputFiles('#file', ...)`, chờ `#done` hiện, đọc `window.__out` (kết quả build) và `window.__data` (kết quả đọc file). Hàm `window.__handle(file)` cũng gọi trực tiếp được.
+
+## 3. Các tính năng và yêu cầu của anh, theo thứ tự
+
+1. **Bản đầu:** đọc file báo giá, lấy đủ **93 sản phẩm / 7 nhóm**, giữ số thứ tự như file gốc (kể cả chỗ file gốc nhảy số 20 và 23). Mỗi sản phẩm một khung: ảnh rõ, tên, nhãn VAT, mô tả, giá in to. Tình trạng có màu: xanh còn hàng, đỏ hết hàng, vàng còn ít. Sản phẩm nhiều loại (Micro, Lightning, Type C…) mỗi loại một dòng giá. Giá sale hiện giá cũ gạch ngang (dạng "17000 SALE 13.000"). Trang đầu có mục lục, bấm tên nhóm nhảy tới trang. Ô sửa tiêu đề, ngày, liên hệ; tuỳ chọn ẩn hàng hết.
+2. Anh không mở được app trên iPhone (máy đòi cập nhật iOS, anh không muốn cập nhật) → gửi ảnh chụp khổ iPhone để xem.
+3. **Thanh thư mục** (tên các nhóm hàng) ở đầu **mỗi trang PDF**, nhóm đang xem tô vàng, bấm là nhảy tới nhóm, nút "Mục lục" về trang đầu. **Bộ lọc trong app** trước khi tải: tìm theo tên (không phân biệt dấu), tình trạng (Tất cả / Còn hàng / Hết hàng), chọn nhóm hàng, nút "Bỏ lọc". (PDF không tự lọc được nên lọc nằm trong app.)
+4. Phần **Cường lực** quá nhỏ trên iPhone → cắt đôi bảng, mỗi nửa chiếm hết bề ngang trang.
+5. Chữ vẫn bé → **chữ to hơn ở tất cả các nhóm**: chuyển sang **khổ điện thoại** (hẹp, dài như màn hình iPhone, ~2 sản phẩm/trang, ảnh trên chữ dưới), file dài ~61 trang. Thêm lựa chọn **"A4 (để in)"** ở mục Khổ giấy.
+6. Nút tải không chạy trong app Claude trên iPhone ("Không tìm thấy ứng dụng") → thử dùng quyền `downloads` của Claude, thêm nút **"Mở PDF để chia sẻ (Zalo, Tệp)"** (bản 7). Thêm `?v=` vào các file để máy luôn lấy bản mới.
+7. **Bản 8:** ô **"Dòng chữ nhỏ dưới dòng giới thiệu"**: dòng chữ nhỏ tuỳ chỉnh ở bìa, ngay dưới "Phụ kiện Hoàng Đế … (BD Team)", ví dụ "(Trực thuộc đội phát triển thị trường)". App tự nhớ chữ đã gõ ở các ô (dòng giới thiệu, dòng chữ nhỏ, ngày, liên hệ).
+8. **Bản 9:** ô **Số điện thoại** và **Số Zalo** (tự nhớ). Mỗi trang PDF và trang bìa có nút xanh lá **"Gọi 09xx…"** (`tel:`) và nút xanh dương **"Zalo 09xx…"** (`https://zalo.me/<số>`). Nút chỉ bấm được trong trình xem PDF có hỗ trợ liên kết (Tệp, Safari, Zalo).
+9. **Bản 10:** tải PDF chạy tốt khi mở app bằng **Safari / trình duyệt thường**: nút vàng dùng bảng Chia sẻ của iPhone (`navigator.share` với file), nếu không có thì tải trực tiếp (vào Tệp > Tải về). "Mở PDF để chia sẻ" mở PDF ở thẻ mới. Đã thử trên trình duyệt máy tính: tải về ngay.
+
+Mỗi lần sửa app: **tăng số bản** ở `index.html` (nhãn "bản N" và `?v=N` ở 5 thẻ script), cập nhật README nếu tính năng đổi, và báo anh cách dùng bằng tiếng Việt kèm ảnh chụp khổ iPhone (anh hay xem bằng ảnh).
+
+## 4. Vấn đề đã biết
+
+- **Tải file bị chặn trong app Claude trên iPhone.** Trang artifact chạy trong app Claude iOS không được phép lưu/xuất file (quyền `downloads` và `assets` không có; "Mở PDF để chia sẻ" báo "Không chuẩn bị được file ở đây"). Đây là giới hạn của app Claude, không sửa được từ mã. Trong app Claude chỉ xem trước và lọc được. **Cách chắc chắn: mở app bằng Safari** (bản 10).
+- Mã `app.js` vẫn còn nhánh xử lý riêng cho môi trường Claude (`window.claude`, `claude.use('downloads')`, `claude.use('assets')`). Khi chạy trên GitHub Pages/Safari, `window.claude` không có nên app đi thẳng nhánh trình duyệt thường. Có thể giữ hoặc dọn đi nếu không dùng artifact nữa.
+- App phụ thuộc cdnjs (pdf.js, jsPDF) và Google Fonts cho giao diện; không có mạng thì không chạy.
+- Parser được viết theo đúng mẫu bảng giá WK hiện tại (cột STT / TÊN SẢN PHẨM / ảnh / giá / tình trạng). File có bố cục khác có thể đọc sai; phần không nhận ra bảng sẽ giữ nguyên dạng ảnh.
+- Chưa có kiểm thử tự động; kiểm tra bằng tay với file mẫu.
+
+## 5. Việc còn chờ anh quyết định
+
+- **Link mở app trực tiếp (GitHub Pages):** https://bdteampkhoangde.github.io/app-tao-file-pdf/ (README đã ghi link này). Trong dự án, Claude **chưa bật** vì sẽ thành trang công khai và anh chưa trả lời đồng ý. Lưu ý: lúc làm file này, GitHub báo kho đã có `has_pages: true` (có thể anh đã tự bật), nhưng em chưa mở được link để kiểm tra. Phiên mới nên hỏi anh, hoặc mở link xem đã chạy chưa. **Không tự bật/tắt Pages khi anh chưa đồng ý.**
+- **Kho công khai có bảng giá mẫu:** anh đã chọn **giữ nguyên** bảng giá mẫu trong `vi-du/`. Không gỡ.
+
+## 6. Gợi ý bước tiếp theo
+
+1. Xác nhận link GitHub Pages chạy được, rồi nhờ anh mở bằng **Safari trên iPhone**, thử chọn file và bấm "Tải PDF đẹp về máy".
+2. Điền sẵn số điện thoại / Zalo thật khi anh cung cấp (hiện app để anh tự gõ, có lưu trên máy).
+3. Thử với các file bảng giá khác (đợt sau, nhóm hàng khác) để chắc parser không lệch dòng.
+4. Cân nhắc thêm: logo công ty ở bìa, chọn màu chủ đạo, cho app chạy không cần mạng (đóng gói pdf.js/jsPDF vào kho, thêm PWA để "Thêm vào Màn hình chính").
+5. Nếu bỏ hẳn bản artifact, dọn nhánh `window.claude` trong `app.js` cho gọn.
+
+## 7. Quy tắc làm việc
+
+- Làm trên nhánh riêng, mở PR vào `main` để anh xem; chỉ đẩy thẳng `main` khi anh bảo.
+- Không bật GitHub Pages, không đổi kho sang riêng tư/công khai, không xoá file mẫu khi anh chưa đồng ý.
+- Trả lời bằng tiếng Việt, ngắn gọn, nói kết quả trước, kèm ảnh chụp khổ iPhone khi đổi giao diện.
