@@ -58,7 +58,7 @@ window.QuoteBuilder = (() => {
       if (it.type !== 'product') return it;
       let desc = it.desc;
       const variants = it.variants.map(v => {
-        const m = (v.price || '').match(/^\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)?\s*(.+)$/i);
+        const m = (v.price || '').match(/^\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)?\s*(\D.*)$/i);
         if (!m || /SALE/i.test(m[2])) return v;
         const note = m[2].replace(/^[(\s-]+|[)\s]+$/g, '').trim();
         if (!note) return { ...v, price: m[1] };
