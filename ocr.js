@@ -113,10 +113,20 @@ window.FlyerOCR = (() => {
         }
       }
       const area = (x1 - x0 + 1) * (y1 - y0 + 1);
-      if (area >= gw * gh * 0.06 && x1 - x0 > gw * 0.15 && y1 - y0 > gh * 0.15) boxes.push({ x0, y0, x1, y1, area });
+      if (area < gw * gh * 0.012 || x1 - x0 <= gw * 0.08 || y1 - y0 <= gh * 0.08) continue;
+      if (y1 - y0 < (x1 - x0) * 0.3 || (y0 === 0 && x1 - x0 > gw * 0.6)) continue; // dải dài mỏng hoặc phần khung phía trên lấn xuống
+      // bỏ mảng màu trơn (ví dụ viền khung đỏ): ảnh thật có nhiều màu khác nhau
+      let sm = 0, sq = 0, m = 0;
+      for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) { const i = (yy * gw + xx) * 4, v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; sm += v; sq += v * v; m++; }
+      if (Math.sqrt(sq / m - (sm / m) ** 2) < 22) continue;
+      boxes.push({ x0, y0, x1, y1, area });
     }
+    // lấy tất cả ảnh: ảnh lớn nhất làm ảnh chính, các ảnh còn lại theo thứ tự đọc (trên xuống, trái sang)
     boxes.sort((p, q) => q.area - p.area);
-    const pick = boxes.slice(0, 2).sort((p, q) => p.x0 - q.x0);
+    const main = boxes.slice(0, 1), rest = boxes.slice(1);
+    const row = b => Math.round(b.y0 / (gh * 0.12));
+    rest.sort((p, q) => row(p) - row(q) || p.x0 - q.x0);
+    const pick = [...main, ...rest];
     const cut = (sx, sy, sw, sh) => {
       const kk = Math.min(1, 1100 / Math.max(sw, sh)), o = document.createElement('canvas');
       o.width = Math.round(sw * kk); o.height = Math.round(sh * kk);

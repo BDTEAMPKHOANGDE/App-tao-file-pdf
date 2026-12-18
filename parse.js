@@ -199,8 +199,11 @@ window.QuoteParser = (() => {
       const cand = imgs.map((r, i) => ({ r, i, ov: Math.min(r.y1, y1) - Math.max(r.y0, y0) }))
         .filter(c => !used.has(c.i) && c.ov > 0.4 * Math.min(c.r.y1 - c.r.y0, y1 - y0))
         .sort((p, q) => q.ov * (q.r.x1 - q.r.x0) - p.ov * (p.r.x1 - p.r.x0));
+      // lấy hết ảnh của sản phẩm: ảnh to nhất trước, các ảnh còn lại theo thứ tự trên xuống, trái sang
       const pics = [];
-      for (const c of cand.slice(0, 1)) {
+      const take = cand.filter(c => c.ov > 0.5 * Math.min(c.r.y1 - c.r.y0, y1 - y0));
+      const ord = take.slice(0, 1).concat(take.slice(1).sort((p, q) => p.r.y0 - q.r.y0 || p.r.x0 - q.r.x0));
+      for (const c of ord) {
         used.add(c.i);
         const r = { x0: Math.max(0, c.r.x0), y0: Math.max(0, c.r.y0), x1: Math.min(vp1.width, c.r.x1), y1: Math.min(H, c.r.y1) };
         const im = crop(cv, r, { max: 900 });

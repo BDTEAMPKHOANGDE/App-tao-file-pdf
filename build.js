@@ -321,13 +321,22 @@ window.QuoteBuilder = (() => {
     function card(p) {
       const pad = 4, gap = 3;
       const hasPic = p.pics.length > 0;
-      const IA = hasPic ? (phone ? CW - 2 * pad : 66) : 0;
+      const IA = hasPic ? (phone ? CW - 2 * pad : 96) : 0;
       const box = (IA - gap) / 2;
-      const picRows = Math.ceil(p.pics.length / 2);
-      const bh = phone ? box * 0.74 : box;
-      const imgH = hasPic ? picRows * bh + (picRows - 1) * gap : 0;
+      const bh = phone ? box * 0.95 : box;
+      // vị trí ảnh: 1–2 ảnh xếp cạnh nhau; từ 3 ảnh: 1 ảnh chính to + hàng ảnh nhỏ bên dưới (3 ảnh mỗi hàng)
+      const rects = [];
+      const np = p.pics.length;
+      if (np >= 3) {
+        const mh = phone ? IA * 0.7 : IA * 0.75;
+        rects.push([0, 0, IA, mh]);
+        const cols = 3, tb = (IA - (cols - 1) * gap) / cols, tbh = phone ? tb * 0.9 : tb;
+        for (let i = 1; i < np; i++) { const k = i - 1; rects.push([(k % cols) * (tb + gap), mh + gap + Math.floor(k / cols) * (tbh + gap), tb, tbh]); }
+      } else if (np === 1) rects.push([0, 0, IA, phone ? IA * 0.66 : IA * 0.75]); // 1 ảnh: to hết bề ngang
+      else p.pics.forEach((im, k) => rects.push([(k % 2) * (box + gap), Math.floor(k / 2) * (bh + gap), box, bh]));
+      let imgH = hasPic ? Math.max(...rects.map(r => r[1] + r[3])) : 0;
       const tx = phone ? M + pad : M + pad + (hasPic ? IA + 5 : 10), tw = W - M - pad - tx;
-      const tOff = phone && hasPic ? imgH + 3 : 0;
+      let tOff = phone && hasPic ? imgH + 3 : 0;
       // đo chiều cao phần chữ
       f('B', 11.5); const nameL = doc.splitTextToSize(p.name || '—', tw);
       f('R', 9); const descL = p.desc ? doc.splitTextToSize(p.desc, tw) : [];
@@ -341,6 +350,14 @@ window.QuoteBuilder = (() => {
       if (p.variants.some(v => v.nowOut)) badges.push(['Mới hết hàng', C.red, C.redBg]);
       let th = nameL.length * lh(11.5) + (p.vat || badges.length ? 6 : 0) + (descL.length ? descL.length * lh(9) + 2 : 0) + 2;
       th += multi ? vrows.reduce((s, r) => s + r.h, 0) + 2 : 14;
+      // thẻ nhiều ảnh cao quá 1 trang: thu thấp khung ảnh lại cho vừa (ảnh vẫn giữ đúng tỉ lệ)
+      const maxH = bottom - top - 22 - pad * 2;
+      const need = phone ? tOff + th : Math.max(imgH, th);
+      if (hasPic && need > maxH && imgH > 0) {
+        const k = Math.max(0.45, (imgH - (need - maxH)) / imgH);
+        rects.forEach(r => { r[1] *= k; r[3] *= k; });
+        imgH *= k; if (phone) tOff = imgH + 3;
+      }
       const ch = (phone ? tOff + th : Math.max(imgH, th)) + pad * 2;
       ensure(ch + 4);
       const y0 = y;
@@ -348,12 +365,12 @@ window.QuoteBuilder = (() => {
       doc.roundedRect(M, y0, CW, ch, 2.5, 2.5, 'FD');
       // ảnh
       p.pics.forEach((im, k) => {
-        const bx = M + pad + (k % 2) * (box + gap) + (p.pics.length === 1 ? (IA - box) / 2 : 0);
-        const by = y0 + pad + Math.floor(k / 2) * (bh + gap);
-        doc.setDrawColor(...C.line); doc.roundedRect(bx, by, box, bh, 1.5, 1.5, 'S');
-        const r = Math.min((box - 2.4) / im.w, (bh - 2.4) / im.h);
+        const [rx, ry, bw0, bh0] = rects[k];
+        const bx = M + pad + rx, by = y0 + pad + ry;
+        doc.setDrawColor(...C.line); doc.roundedRect(bx, by, bw0, bh0, 1.5, 1.5, 'S');
+        const r = Math.min((bw0 - 2.4) / im.w, (bh0 - 2.4) / im.h);
         const w = im.w * r, h = im.h * r;
-        doc.addImage(U(im.url), 'JPEG', bx + (box - w) / 2, by + (bh - h) / 2, w, h, undefined, 'FAST');
+        doc.addImage(U(im.url), 'JPEG', bx + (bw0 - w) / 2, by + (bh0 - h) / 2, w, h, undefined, 'FAST');
       });
       // số thứ tự
       const nb = String(p.no);
