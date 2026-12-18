@@ -159,11 +159,6 @@ window.QuoteBuilder = (() => {
           const names = sections.length ? sections.slice(0, 3).map(s => short(s.name)) : ['SẠC DỰ PHÒNG', 'CÁP SẠC', 'BỘ SẠC'];
           names.forEach((t, k) => { f('S', 7.5); if (x + doc.getTextWidth(t) + 5 <= ix + iw) x += chip(x, yy, t, k === 0) + 1.6; });
         } },
-        { t: 'Tìm nhanh sản phẩm', d: 'Bấm biểu tượng kính lúp (hoặc nút Tìm) của trình xem PDF, gõ tên hoặc mã máy. Ví dụ: WK 121.', h: 8, ill: yy => {
-          doc.setDrawColor(...C.line); doc.setLineWidth(0.4); doc.roundedRect(ix, yy, Math.min(iw, 70), 8, 4, 4, 'S');
-          doc.setDrawColor(...C.muted); doc.setLineWidth(0.5); doc.circle(ix + 5, yy + 3.7, 1.7, 'S'); doc.line(ix + 6.2, yy + 4.9, ix + 7.4, yy + 6.1);
-          f('S', 9, C.ink); doc.text('WK 121', ix + 10, yy + 4.1, { baseline: 'middle' });
-        } },
         { t: 'Đọc nhãn màu', d: 'Xanh là còn hàng, vàng là còn ít, đỏ là hết hàng. Nhãn Hàng mới, Tăng giá, Giảm giá cho biết thay đổi so với đợt trước.',
           list: [['Còn hàng', C.green, C.greenBg], ['Còn ít', C.amber, C.amberBg], ['Hết hàng', C.red, C.redBg], ['Giá đã gồm VAT', C.muted, C.concrete], ['Giá chưa gồm VAT', C.amber, C.amberBg],
             ['Hàng mới', C.ink, C.yellow], ['Tăng giá', C.white, [200, 30, 30]], ['Giảm giá', C.white, C.green]] },
@@ -412,10 +407,11 @@ window.QuoteBuilder = (() => {
     {
       const ry = tocY + sections.length * tocH, i = sections.length;
       if (ry <= bottom - 6) {
-        doc.setFillColor(...C.ink); doc.roundedRect(M, ry - 4.6, 8, 8, 1.5, 1.5, 'F');
-        f('B', 9.5, C.yellow); doc.text(String(i + 1), M + 4, ry - 0.6, { align: 'center', baseline: 'middle' });
-        let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(GUIDE) > CW - (phone ? 30 : 62)) f('S', --ts2);
-        f('S', ts2, C.ink); doc.text(GUIDE, M + 12, ry, { baseline: 'middle' });
+        const gt = GUIDE.toUpperCase();
+        doc.setFillColor(...C.yellow); doc.roundedRect(M, ry - 4.6, 8, 8, 1.5, 1.5, 'F');
+        f('B', 9.5, C.ink); doc.text(String(i + 1), M + 4, ry - 0.6, { align: 'center', baseline: 'middle' });
+        let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(gt) > CW - (phone ? 30 : 62)) f('S', --ts2);
+        f('S', ts2, C.ink); doc.text(gt, M + 12, ry, { baseline: 'middle' });
         f('B', 11.5, C.ink); doc.text('Tr. ' + guidePage, W - M, ry, { baseline: 'middle', align: 'right' });
         doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6, W - M, ry + 5.6);
         doc.link(M, ry - 6, CW, tocH, { pageNumber: guidePage });
