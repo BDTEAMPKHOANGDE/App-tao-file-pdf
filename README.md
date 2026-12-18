@@ -9,10 +9,14 @@ File PDF được xử lý ngay trên máy của bạn, không gửi lên máy c
 ## Cách dùng
 
 1. Mở link trên (điện thoại hoặc máy tính).
-2. Bấm **Chọn file PDF hoặc ảnh**, hoặc kéo file thả vào khung. Chọn được **nhiều file cùng lúc**: nhiều file PDF sẽ được ghép thành 1 file (nhóm hàng trùng tên nối tiếp nhau), ảnh (JPG, PNG) được đưa vào nhóm **Hình ảnh**, mỗi ảnh chiếm hết bề ngang trang.
+2. Bấm **Chọn file PDF hoặc ảnh**, hoặc kéo file thả vào khung. Chọn được **nhiều file cùng lúc**: nhiều file PDF sẽ được ghép thành 1 file (nhóm hàng trùng tên nối tiếp nhau), ảnh (JPG, PNG) thành thẻ sản phẩm (xem dưới).
    Đã tạo xong mà muốn thêm ảnh hay file PDF nữa: bấm nút đen **+ Thêm ảnh hoặc file PDF vào bản này** (không làm mất phần đã có).
    Ảnh sản phẩm anh thêm sẽ thành **thẻ sản phẩm** giống hàng trong bảng giá (ảnh, số thứ tự, tên, giá, tình trạng), không dán nguyên ảnh. Ở ô **Ảnh sản phẩm đã thêm**, anh gõ tên, giá (để trống là "Liên hệ"), chọn tình trạng và nhóm hàng. Ảnh chưa chọn nhóm nằm ở nhóm **SẢN PHẨM MỚI**.
-3. Chờ app đọc file (mỗi trang khoảng một giây).
+   Ảnh **tờ rơi có chữ** (ví dụ ảnh đồng hồ PICOM có tên, giá, màu, 8 tính năng): app **tự đọc chữ** ngay trên máy, điền sẵn tên, giá, phân loại, tính năng, VAT, tự tách ảnh sản phẩm trong tờ rơi và xếp vào nhóm theo loại hàng. Anh chỉ cần xem lại và sửa chỗ đọc sai ở ô **Mô tả**. Lần đầu cần tải bộ đọc chữ (khoảng 5 MB).
+3. Chờ app đọc file (mỗi trang khoảng một giây). App đọc được 3 kiểu file:
+   - **Bảng giá dạng bảng** (cột STT, tên, ảnh, giá, tình trạng), khổ ngang hay dọc, 1 hoặc 2 cột ảnh (ví dụ WK, PICOM, Hàng xưởng). Chữ "(CÓ VAT)" hay "(GIÁ ĐÃ BAO GỒM VAT)" thành nhãn VAT.
+   - **Catalog / tờ rơi PDF** không có bảng (ví dụ Bảng sỉ PICOM): mỗi khối tên + thông số + "GIÁ BÁN : …" thành 1 sản phẩm, lấy ảnh bên cạnh, nhóm hàng theo dòng tiêu đề trang.
+   - Nếu file gộp nhiều loại vào 1 nhóm (ví dụ nhóm Cáp sạc có cả Bộ sạc, Sạc dự phòng), app **tự chia nhóm theo loại hàng** để mục lục rõ ràng.
 4. Chọn **Khổ giấy**:
    - **Điện thoại (chữ to)**: để gửi khách xem trên Zalo, Messenger.
    - **A4 (để in)**.
@@ -59,10 +63,11 @@ Thư mục [`vi-du/`](vi-du/):
 | `parse.js` | Đọc file PDF báo giá gốc |
 | `build.js` | Dựng file PDF mới |
 | `logo.js` | Logo Phụ kiện Hoàng Đế (bản vàng cho bìa, bản một màu cho hình chìm) |
+| `ocr.js` | Đọc chữ trong ảnh tờ rơi (Tesseract.js, tải từ jsDelivr khi cần), tách ảnh sản phẩm |
 | `history.js` | Lưu lịch sử, thư mục trên máy, so giá bản mới với bản cũ |
 | `fonts.js` | Phông chữ tiếng Việt nhúng vào PDF |
 
-App dùng thư viện pdf.js, jsPDF và JSZip tải từ cdnjs, nên cần có mạng khi mở.
+App dùng thư viện pdf.js, jsPDF và JSZip tải từ cdnjs, bộ đọc chữ Tesseract.js tải từ jsDelivr, nên cần có mạng khi mở.
 
 ## Chạy thử trên máy
 

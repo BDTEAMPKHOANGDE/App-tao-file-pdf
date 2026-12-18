@@ -100,6 +100,7 @@
       const mk = (lab, el) => { const l = document.createElement('label'); l.textContent = lab; box.append(l, el); return el; };
       const nm = mk('Tên sản phẩm', document.createElement('input')); nm.type = 'text'; nm.value = it.name;
       const pr = mk('Giá (để trống là "Liên hệ")', document.createElement('input')); pr.type = 'text'; pr.inputMode = 'numeric'; pr.placeholder = 'Ví dụ: 150000'; pr.value = it.variants[0].price;
+      const ds = mk('Mô tả, tính năng (cách nhau bằng dấu ·)', document.createElement('textarea')); ds.rows = 3; ds.value = it.desc || '';
       const st = mk('Tình trạng', document.createElement('select'));
       ['Còn hàng', 'Còn ít', 'Hết hàng'].forEach(v => st.add(new Option(v, v, false, it.variants[0].status === v)));
       const gr = mk('Nhóm hàng', document.createElement('select'));
@@ -108,6 +109,7 @@
       box.append(del);
       nm.addEventListener('input', () => { it.name = nm.value.trim() || 'Sản phẩm'; changed(); });
       pr.addEventListener('input', () => { const t = pr.value.trim(), n = t.replace(/[^\d]/g, ''); it.variants[0].price = /^[\d.,\s]*(đ|vnđ|vnd)?$/i.test(t) && n ? Number(n).toLocaleString('vi-VN').replace(/,/g, '.') : t; changed(); });
+      ds.addEventListener('input', () => { it.desc = ds.value.replace(/\s*\n+\s*/g, ' · ').trim(); changed(); });
       st.addEventListener('change', () => { it.variants[0].status = st.value; changed(); });
       gr.addEventListener('change', () => { moveItem(it, gr.value); });
       del.addEventListener('click', () => { removeItem(it); });
@@ -173,14 +175,26 @@
             });
             merge(all, d);
           } else {
-            $('progT').textContent = `${pre}Đang đọc ảnh`;
-            const img = await trimImage(await readImage(f));
-            const sec = all.sections.find(x => x.name === NEWSEC);
-            merge(all, { sections: [{ name: NEWSEC, items: [{ type: 'product', fromImg: ++uid, no: String(nextNo(sec)), name: nameFromFile(f.name, uid), vat: '', desc: '', pics: [img], variants: [{ label: '', price: '', status: 'Còn hàng' }] }] }] });
+            $('progT').textContent = `${pre}Đang đọc chữ trong ảnh…`;
+            $('progS').textContent = 'Lần đầu cần tải bộ đọc chữ (khoảng 5 MB), mỗi ảnh mất vài giây.';
+            // ảnh tờ rơi: tự đọc tên, giá, tính năng; ảnh thường: anh tự gõ
+            let info = null;
+            try { info = window.FlyerOCR ? await FlyerOCR.read(f) : null; } catch (e) { console.warn(e); }
+            const pics = info && info.pics.length ? info.pics : [await trimImage(await readImage(f))];
+            let gname = NEWSEC;
+            if (info) {
+              const kind = QuoteParser.catOf(info.group || '') || QuoteParser.catOf(info.name);
+              const same = kind && all.sections.find(x => QuoteParser.catOf(x.name) === kind);
+              gname = same ? same.name : info.group || NEWSEC;
+            }
+            const sec = all.sections.find(x => x.name === gname);
+            merge(all, { sections: [{ name: gname, items: [{ type: 'product', fromImg: ++uid, no: String(nextNo(sec)), name: info ? info.name : nameFromFile(f.name, uid),
+              vat: info ? info.vat : '', desc: info ? info.desc : '', pics, variants: [{ label: '', price: info ? info.price : '', status: 'Còn hàng' }] }] }] });
           }
         } catch (e) { console.error(e); bad.push(f.name); }
         $('progB').style.width = Math.round((fi + 1) / ok.length * 100) + '%';
       }
+      if (window.FlyerOCR) FlyerOCR.done();
       all.sections = all.sections.filter(s => s.items.length);
       if (!all.sections.length) throw new Error(bad.length ? 'bad' : 'empty');
       if (!all.title) all.title = 'BẢNG GIÁ';
