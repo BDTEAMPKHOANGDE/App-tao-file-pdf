@@ -20,11 +20,24 @@
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const opts = () => ({
     title: $('oTitle').value.trim(), subtitle: $('oSub').value.trim(), note: $('oNote').value.trim(), phone: $('oPhone').value.trim(), zalo: $('oZalo').value.trim(), date: $('oDate').value.trim(),
-    contact: $('oContact').value.trim(), newPage: $('oNew').checked,
+    contact: $('oContact').value.trim(), newPage: $('oNew').checked, buy: $('oBuy').checked,
     size: $('zA4').checked ? 'a4' : 'phone',
     q: $('fQ').value, status: (document.querySelector('input[name=fSt]:checked') || {}).value || 'all',
     only: (() => { const b = [...document.querySelectorAll('#fSec input')]; return b.every(x => x.checked) ? null : b.filter(x => x.checked).map(x => x.value); })()
   });
+  // link trang đặt hàng: danh sách sản phẩm được nén vào sau dấu # của link
+  const ORDER_PAGE = 'https://bdteampkhoangde.github.io/app-tao-file-pdf/dat-hang.html';
+  const orderBase = () => /github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? new URL('dat-hang.html', location.href).href : ORDER_PAGE;
+  function orderLink(sections, o) {
+    if (!window.pako) return '';
+    const s = sections.filter(x => x.name !== 'HÌNH ẢNH').map(x => [x.name, x.items.filter(it => it.type === 'product').map(it =>
+      [it.no || '', it.name, it.variants.map(v => [v.label || '', v.price || '', /H[ẾE]T/i.test(v.status || '') ? 1 : 0])])]).filter(x => x[1].length);
+    if (!s.length) return '';
+    const raw = pako.deflateRaw(new TextEncoder().encode(JSON.stringify({ t: o.title, z: o.zalo, p: o.phone, s })), { level: 9 });
+    let b = ''; for (let i = 0; i < raw.length; i += 32768) b += String.fromCharCode.apply(null, raw.subarray(i, i + 32768));
+    return orderBase() + '#d=' + btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  window.__orderLink = orderLink;
   const short = n => n.replace(/\s*(WK\s*)?CHÍNH\s*HÃNG\s*$/i, '').trim() || n;
   function fillSections() {
     const box = $('fSec'); box.textContent = '';
@@ -126,7 +139,7 @@
 
   async function rebuild() {
     const o = opts();
-    out = QuoteBuilder.build(data, o);
+    out = QuoteBuilder.build(data, { ...o, orderLink: o.buy ? orderLink : null });
     const nf = !out.products && !out.sections;
     $('save').disabled = nf;
     if (nf) { $('sP').textContent = 0; $('sS').textContent = 0; $('sG').textContent = 0; $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Không có sản phẩm nào khớp bộ lọc.'; $('pvH').textContent = 'Xem trước'; return; }
@@ -413,7 +426,7 @@
   $('again').addEventListener('click', () => $('file').click());
   const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };
   ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(id => $(id).addEventListener('input', remember));
-  ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
+  ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'oBuy', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
   $('fReset').addEventListener('click', () => {
     $('fQ').value = ''; $('fAll').checked = true;
     document.querySelectorAll('#fSec input').forEach(x => x.checked = true); changed();
