@@ -18,7 +18,7 @@ Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên má
 ## 2. Kho mã
 
 - GitHub: https://github.com/bdteampkhoangde/app-tao-file-pdf (nhánh `main`, kho **công khai**).
-- Bản mới nhất: **bản 12** (lịch sử lưu trên máy có thư mục, cập nhật giá/hàng mới/hết hàng từ file mới).
+- Bản mới nhất: **bản 13** (nút Mua ngay mở trang đặt hàng, khách tích sản phẩm, gửi ảnh đơn vào Zalo của anh).
 - Bản sao mã ở thư mục dự án Claude: `/mnt/project-files/bang-gia/ma-app/` (giống kho; `index.html` ở đó có thêm 1 dòng `<script type="module">` do nền tảng artifact tự chèn, **không** đưa dòng đó vào kho).
 - App cũng từng chạy dưới dạng artifact Claude: https://claude.ai/artifact/Dmk2HFTXxYWCiQiVsmdNBD
 
@@ -26,10 +26,11 @@ Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên má
 
 | File | Việc |
 |---|---|
-| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 12"** ở góc trên bên phải. Nạp pdf.js 3.11.174, jsPDF 2.5.1 và JSZip 3.10.1 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `history.js`, `app.js` kèm `?v=12` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
+| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 13"** ở góc trên bên phải. Nạp pdf.js 3.11.174, jsPDF 2.5.1, JSZip 3.10.1 và pako 2.1.0 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `history.js`, `app.js` kèm `?v=13` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
 | `parse.js` | `window.QuoteParser.parse(file, onProgress)`: đọc PDF gốc bằng pdf.js. Quét đường kẻ bảng và ảnh trong từng trang (`scanOps`), gom chữ theo dòng, cắt ảnh sản phẩm ở độ phân giải 3x (216 dpi). Trả về `{ title, notes, sections: [{ name, items }], pages }`. Mỗi item là `{type:'product', no, name, vat, pics, desc, variants:[{label, price, status}]}` hoặc `{type:'block', img}` (phần không phải bảng sản phẩm, giữ dạng ảnh), `{type:'title', text}` và `{type:'pic', img, wide}` (bảng Cường lực tách thành tên + ảnh). Bảng phụ như **Cường lực** được tách đôi theo đường kẻ giữa để in to gấp đôi. |
 | `build.js` | `window.QuoteBuilder.build(data, opt)`: dựng PDF mới bằng jsPDF. Khổ **điện thoại 120×250 mm** (mặc định) hoặc **A4 210×297 mm**. Trang bìa + mục lục có liên kết, thanh tên nhóm hàng ở đầu mỗi trang, thẻ sản phẩm (ảnh, số thứ tự, tên, VAT, mô tả, giá, tình trạng màu), nút Gọi/Zalo, chân trang. Áp dụng bộ lọc. Trả về `{ blob, pages, products, sections }`. |
 | `app.js` | Xử lý giao diện: chọn/kéo thả **nhiều file** (PDF ghép qua `merge()`, ảnh qua `readImage()` vào nhóm `HÌNH ẢNH`), xuất ảnh JPG từng trang (`makeJpg`, 1080 px) và chia sẻ (`shareFiles`: Web Share, máy tính thì tải .zip qua JSZip), thanh tiến trình, bộ lọc, khổ giấy, ô sửa chữ (tự nhớ vào `localStorage` khoá `bgd-text`), xem trước từng trang bằng canvas (vẽ lười khi cuộn tới), nút tải và nút "Mở PDF để chia sẻ". |
+| `dat-hang.html` | Trang **Đặt hàng nhanh** (một file, tự chứa, nạp pako từ cdnjs). Danh sách sản phẩm nằm sau `#d=` của link: JSON `{t, z, p, s:[[nhóm,[[stt, tên, [[loại, giá, hết?1:0]]]]]]}` nén deflateRaw rồi base64url (~2,4 KB cho 93 sản phẩm). `app.js` tạo link bằng `orderLink()` (GitHub Pages hoặc localhost thì dùng link tương đối, còn lại dùng `https://bdteampkhoangde.github.io/app-tao-file-pdf/dat-hang.html`); `build.js` thêm nút đỏ **Mua ngay** trước nút Gọi/Zalo khi có Số Zalo và ô `oBuy` được tích. Khách tích sản phẩm, số lượng, thông tin (nhớ ở `localStorage` khoá `bgd-buyer`), bấm Gửi đơn: vẽ ảnh JPG 1080 px bằng canvas; nút "Gửi vào Zalo của shop" chép ảnh PNG vào bộ nhớ tạm rồi mở `zalo.me/<số>`, nút "Chia sẻ ảnh đơn" dùng Web Share (không có thì tải ảnh). Bảng Cường lực dạng ảnh chưa đặt được. |
 | `history.js` | `window.QuoteHistory`: lưu lịch sử bằng IndexedDB `bgd-history` (kho `meta`, `data`, `folders`), mỗi máy/trình duyệt một lịch sử. Hàm `list, folders, addFolder, get, save, remove, update(base, fresh)`. `update` so theo tên (bỏ dấu): sản phẩm mới `chg='new'`, giá tăng/giảm `chg='up'/'down'` kèm `old` (giá cũ), mới hết hàng `nowOut`; trả về `{data, sum:{added, up, down, out, back}}`. `build.js` vẽ nhãn Hàng mới/Tăng giá/Giảm giá/Mới hết hàng, giá cũ gạch ngang, dòng tóm tắt ở bìa từ `data.changes`. |
 | `fonts.js` | `window.BVP = { Regular, SemiBold, Bold }`: phông **Be Vietnam Pro** dạng base64 nhúng vào PDF để hiện đúng tiếng Việt. File lớn (~187 KB), không cần sửa. |
 | `README.md` | Hướng dẫn dùng bằng tiếng Việt cho người dùng. |
@@ -64,6 +65,8 @@ Kiểm tra nhanh bằng Playwright (Chromium đã cài sẵn trên máy đám m�
 10. **Bản 11:** chọn **nhiều file PDF** cùng lúc, ghép thành 1 file (nhóm hàng trùng tên nối tiếp nhau). Chọn **ảnh** (JPG, PNG…) để đưa vào PDF: mỗi ảnh một khối rộng hết trang, trong nhóm **HÌNH ẢNH** (chưa đọc chữ trong ảnh). Nút **"Xuất ảnh JPG"**: mỗi trang thành 1 ảnh 1080 px, hiện ảnh thu nhỏ, kèm nút xanh **"Gửi ảnh sang Zalo"** (mỗi nút 20 ảnh, qua bảng Chia sẻ). Nút **"Gửi PDF qua Zalo"**. Gửi/tải chỉ chạy ở Safari/trình duyệt thường.
 
 11. **Bản 12:** **Lưu vào lịch sử** (tên, chọn thư mục hoặc tạo thư mục mới, nhớ thư mục dùng gần nhất ở `localStorage` khoá `bgd-folder`). Phần **Lịch sử trên máy này**: lọc theo thư mục, tạo thư mục, Mở, Xoá (bấm 2 lần). **Cập nhật vào bản đã lưu**: chọn file giá mới, chọn bản cũ, app thêm hàng mới, đổi giá, báo hết hàng, hiện tóm tắt và gắn nhãn trong PDF.
+
+12. **Bản 13:** nút **"Mua ngay"** ở mỗi trang PDF (cần Số Zalo; ô "Nút Mua ngay" để bật/tắt). Khách bấm → trang `dat-hang.html` → tích sản phẩm, số lượng → tạo ảnh JPG đơn hàng → gửi vào Zalo của anh. Quy trình của anh: gửi file PDF cho khách khi đi chào hàng.
 
 Mỗi lần sửa app: **tăng số bản** ở `index.html` (nhãn "bản N" và `?v=N` ở 5 thẻ script của file trong kho), cập nhật README nếu tính năng đổi, và báo anh cách dùng bằng tiếng Việt kèm ảnh chụp khổ iPhone (anh hay xem bằng ảnh).
 

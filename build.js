@@ -95,11 +95,14 @@ window.QuoteBuilder = (() => {
     const navBottom = navY + navRows.length * (navH + 1.6) - 1.6;
     const digits = t => (t || '').replace(/[^\d+]/g, '');
     const tel = digits(opt.phone), zalo = digits(opt.zalo).replace(/^\+?84/, '0');
+    // nút Mua ngay: mở trang đặt hàng có sẵn danh sách sản phẩm trong file này
+    const buyUrl = zalo && opt.orderLink ? opt.orderLink(sections, { title, zalo: opt.zalo.trim(), phone: (opt.phone || '').trim() }) : '';
     const hasCt = !!(tel || zalo);
     const top = navBottom + 8, bottom = H - (hasCt ? 19 : 16);
     // nút Gọi / Zalo, bấm được trong trình xem PDF
     const ctButtons = (x, yy, size) => {
       const items = [];
+      if (buyUrl) items.push({ t: 'Mua ngay', url: buyUrl, bg: [220, 38, 38] });
       if (tel) items.push({ t: 'Gọi ' + opt.phone.trim(), url: 'tel:' + tel, bg: [21, 128, 61] });
       if (zalo) items.push({ t: 'Zalo ' + opt.zalo.trim(), url: 'https://zalo.me/' + zalo, bg: [0, 104, 255] });
       const h = size * PT + 3.4;

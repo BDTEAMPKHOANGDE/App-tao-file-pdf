@@ -23,6 +23,15 @@ Gửi Zalo và tải file cần mở app bằng **Safari** hoặc trình duyệt
 
 Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
+## Nút Mua ngay (khách đặt hàng qua Zalo)
+
+- Nhập **Số Zalo** ở mục Sửa tiêu đề… Mỗi trang PDF sẽ có thêm nút đỏ **Mua ngay** (bỏ tích ô "Nút Mua ngay" nếu không cần).
+- Khách bấm **Mua ngay** trong file PDF: mở trang **Đặt hàng nhanh** có sẵn danh sách sản phẩm của file đó. Khách tích sản phẩm, chọn số lượng, điền tên, số điện thoại, địa chỉ.
+- Bấm **Gửi đơn qua Zalo**: trang tạo ảnh JPG của đơn hàng (tên hàng, số lượng, giá, tổng tiền). Sau đó:
+  - **Gửi vào Zalo của shop**: chép ảnh đơn rồi mở khung chat Zalo của số đã nhập, khách nhấn giữ ô chat, chọn Dán, Gửi.
+  - **Chia sẻ ảnh đơn**: mở bảng Chia sẻ, khách chọn Zalo rồi chọn shop.
+- Danh sách sản phẩm nằm ngay trong link, không lưu trên máy chủ nào. Bảng Cường lực dạng ảnh chưa đặt được qua trang này.
+
 ## Lịch sử và cập nhật giá
 
 - Sau khi tạo xong, bấm **Lưu vào lịch sử**: đặt tên, chọn thư mục (hoặc **+ Tạo thư mục mới…**), bấm Lưu.
@@ -40,7 +49,7 @@ Thư mục [`vi-du/`](vi-du/):
 
 - `bang-gia-mau.pdf`: bảng giá đã sắp xếp đầy đủ.
 - `vi-du-loc-sac-du-phong.pdf`: bản đã lọc chỉ còn sạc dự phòng còn hàng.
-- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá).
+- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá; bản 13 có nút Mua ngay).
 
 ![Trang PDF có nút gọi điện và Zalo](vi-du/anh/trang-co-nut-goi-zalo.png)
 
@@ -52,10 +61,11 @@ Thư mục [`vi-du/`](vi-du/):
 | `app.js` | Xử lý nút bấm, ghép nhiều file, đọc ảnh, bộ lọc, tải file, xuất JPG, chia sẻ |
 | `parse.js` | Đọc file PDF báo giá gốc |
 | `build.js` | Dựng file PDF mới |
+| `dat-hang.html` | Trang đặt hàng nhanh mở từ nút Mua ngay |
 | `history.js` | Lưu lịch sử, thư mục trên máy, so giá bản mới với bản cũ |
 | `fonts.js` | Phông chữ tiếng Việt nhúng vào PDF |
 
-App dùng thư viện pdf.js, jsPDF và JSZip tải từ cdnjs, nên cần có mạng khi mở.
+App dùng thư viện pdf.js, jsPDF, JSZip và pako tải từ cdnjs, nên cần có mạng khi mở.
 
 ## Chạy thử trên máy
 
