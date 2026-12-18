@@ -18,7 +18,7 @@ Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên má
 ## 2. Kho mã
 
 - GitHub: https://github.com/bdteampkhoangde/app-tao-file-pdf (nhánh `main`, kho **công khai**).
-- Bản mới nhất: **bản 17** (hình chìm logo chống lấy ảnh); (mục lục có mục cuối "Hướng dẫn sử dụng file thông minh" và trang hướng dẫn ở cuối file; file hướng dẫn riêng `vi-du/huong-dan-su-dung-file.pdf`).
+- Bản mới nhất: **bản 18** (hình chìm logo siêu nhẹ giữa ảnh); (mục lục có mục cuối "Hướng dẫn sử dụng file thông minh" và trang hướng dẫn ở cuối file; file hướng dẫn riêng `vi-du/huong-dan-su-dung-file.pdf`).
 - Bản sao mã ở thư mục dự án Claude: `/mnt/project-files/bang-gia/ma-app/` (giống kho; `index.html` ở đó có thêm 1 dòng `<script type="module">` do nền tảng artifact tự chèn, **không** đưa dòng đó vào kho).
 - App cũng từng chạy dưới dạng artifact Claude: https://claude.ai/artifact/Dmk2HFTXxYWCiQiVsmdNBD
 
@@ -26,7 +26,7 @@ Mọi xử lý chạy ngay trên máy người dùng, không gửi file lên má
 
 | File | Việc |
 |---|---|
-| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 17"** ở góc trên bên phải. Nạp pdf.js 3.11.174, jsPDF 2.5.1, JSZip 3.10.1 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `logo.js`, `history.js`, `app.js` kèm `?v=17` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
+| `index.html` | Giao diện app (một trang, CSS viết sẵn trong file). Nhãn **"bản 18"** ở góc trên bên phải. Nạp pdf.js 3.11.174, jsPDF 2.5.1, JSZip 3.10.1 từ cdnjs, rồi nạp `fonts.js`, `parse.js`, `build.js`, `logo.js`, `history.js`, `app.js` kèm `?v=18` (đổi số này mỗi bản để điện thoại không dùng bản cũ đã lưu). |
 | `parse.js` | `window.QuoteParser.parse(file, onProgress)`: đọc PDF gốc bằng pdf.js. Quét đường kẻ bảng và ảnh trong từng trang (`scanOps`), gom chữ theo dòng, cắt ảnh sản phẩm ở độ phân giải 3x (216 dpi). Trả về `{ title, notes, sections: [{ name, items }], pages }`. Mỗi item là `{type:'product', no, name, vat, pics, desc, variants:[{label, price, status}]}` hoặc `{type:'block', img}` (phần không phải bảng sản phẩm, giữ dạng ảnh), `{type:'title', text}` và `{type:'pic', img, wide}` (bảng Cường lực tách thành tên + ảnh). Bảng phụ như **Cường lực** được tách đôi theo đường kẻ giữa để in to gấp đôi. |
 | `build.js` | `window.QuoteBuilder.build(data, opt)`: dựng PDF mới bằng jsPDF. Khổ **điện thoại 120×250 mm** (mặc định) hoặc **A4 210×297 mm**. Trang bìa + mục lục có liên kết, thanh tên nhóm hàng ở đầu mỗi trang, thẻ sản phẩm (ảnh, số thứ tự, tên, VAT, mô tả, giá, tình trạng màu), nút Gọi/Zalo, chân trang, trang **Hướng dẫn sử dụng file thông minh** ở cuối (`drawGuide`, 5 bước có hình minh hoạ) và mục cuối trong mục lục trỏ tới nó. `opt.guideOnly` dựng file hướng dẫn riêng 1 trang. Áp dụng bộ lọc. Trả về `{ blob, pages, products, sections }`. |
 | `app.js` | Xử lý giao diện: chọn/kéo thả **nhiều file** (PDF ghép qua `merge()`, ảnh qua `readImage()` vào nhóm `HÌNH ẢNH`), xuất ảnh JPG từng trang (`makeJpg`, 1080 px) và chia sẻ (`shareFiles`: Web Share, máy tính thì tải .zip qua JSZip), thanh tiến trình, bộ lọc, khổ giấy, ô sửa chữ (tự nhớ vào `localStorage` khoá `bgd-text`), xem trước từng trang bằng canvas (vẽ lười khi cuộn tới), nút tải và nút "Mở PDF để chia sẻ". |
@@ -74,6 +74,8 @@ Kiểm tra nhanh bằng Playwright (Chromium đã cài sẵn trên máy đám m�
 15. **Bản 16:** anh góp ý: khách không có chức năng tìm (kính lúp) → **bỏ bước "Tìm nhanh sản phẩm"**, còn 5 bước; mục 8 trong mục lục dùng **ô số vàng và chữ in hoa** giống mục 1–7 (trước là ô đen). File hướng dẫn riêng in sẵn số Gọi 0878701888 / Zalo 0857573888 của anh.
 
 16. **Bản 17:** **hình chìm logo chống cắt ghép, lấy ảnh** (ô `oWm`, bật sẵn). `app.js` `markAll/markOne` vẽ thẳng vào điểm ảnh của mọi ảnh (sản phẩm, Cường lực, ảnh anh thêm): logo giữa ảnh kiểu dập nổi (lớp trắng 16% lệch + lớp đen 11%), ảnh dài ngang thì lặp logo cách đều; chữ "© Phụ kiện Hoàng Đế" nhỏ ở góc dưới phải. Lưu bộ nhớ đệm theo ảnh gốc (`WM`), `build.js` dùng `U(url)` lấy ảnh đã gắn. Mỗi trang (trừ bìa) có logo rất mờ (4,5%) giữa trang; bìa có logo vàng góc phải. Yêu cầu của anh: chuyên nghiệp, không ảnh hưởng sản phẩm, không rối mắt.
+
+17. **Bản 18:** anh thấy bản 17 nhìn khó chịu → **bỏ logo mờ giữa trang**; anh chọn kiểu **"chìm siêu nhẹ giữa ảnh"** (so với kiểu logo vàng nhỏ ở góc): logo 30% bề ngang ảnh, lớp trắng 7% + lớp đen 4,5%, ảnh dài thì lặp; chữ "© Phụ kiện Hoàng Đế" ở góc 25%. Bìa vẫn có logo vàng. Đừng làm hình chìm đậm hơn khi anh chưa yêu cầu.
 
 Mỗi lần sửa app: **tăng số bản** ở `index.html` (nhãn "bản N" và `?v=N` ở 5 thẻ script của file trong kho), cập nhật README nếu tính năng đổi, và báo anh cách dùng bằng tiếng Việt kèm ảnh chụp khổ iPhone (anh hay xem bằng ảnh).
 

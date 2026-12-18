@@ -433,13 +433,6 @@ window.QuoteBuilder = (() => {
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) {
       doc.setPage(i);
-      if (logo && i > 1) {
-        // hình chìm lớn rất mờ giữa trang
-        const lw = CW * 0.72, lh2 = lw * logo.ratio;
-        doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.045 }));
-        doc.addImage(logo.mono, 'PNG', (W - lw) / 2, (H - lh2) / 2, lw, lh2, 'logoMono', 'SLOW');
-        doc.restoreGraphicsState();
-      }
       if (i > 1) navRows.forEach((row, r) => {
         let x = M; const ry = navY + r * (navH + 1.6);
         for (const it of row) {
