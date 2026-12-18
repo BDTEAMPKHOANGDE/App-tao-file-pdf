@@ -10,6 +10,8 @@ window.QuoteBuilder = (() => {
   const fmtPrice = s => {
     const t = (s || '').trim();
     if (/^\d{1,3}([.,]\d{3})+$/.test(t) || /^\d{4,}$/.test(t)) return Number(t.replace(/[.,]/g, '')).toLocaleString('vi-VN').replace(/,/g, '.') + ' đ';
+    const k = t.match(/^(\d{1,4})\s*K$/i); // "10K" = 10.000 đ
+    if (k) return (Number(k[1]) * 1000).toLocaleString('vi-VN').replace(/,/g, '.') + ' đ';
     return t;
   };
   const statusOf = s => {
@@ -58,7 +60,7 @@ window.QuoteBuilder = (() => {
       if (it.type !== 'product') return it;
       let desc = it.desc;
       const variants = it.variants.map(v => {
-        const m = (v.price || '').match(/^\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)?\s*(\D.*)$/i);
+        const m = (v.price || '').match(/^\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)?\s*([^\d.,\s].*)$/i);
         if (!m || /SALE/i.test(m[2])) return v;
         const note = m[2].replace(/^[(\s-]+|[)\s]+$/g, '').trim();
         if (!note) return { ...v, price: m[1] };
@@ -299,7 +301,7 @@ window.QuoteBuilder = (() => {
 
     // giá, có hỗ trợ dạng "17000 SALE 13.000" (giá cũ gạch ngang)
     function priceText(raw, x, by, size, align, prev) {
-      let m = (raw || '').match(/^\s*([\d.,]+)\s*(?:đ|vnđ|vnd)?\s*SALE\s*(?:CÒN\s*)?([\d.,]+)/i);
+      let m = (raw || '').match(/^\s*([\d.,]+)\s*(?:đ|vnđ|vnd)?\s*SALE\s*(?:CÒN\s*)?([\d.,]+(?:\s*K\b)?)/i);
       let tag = 'SALE';
       if (!m && prev) { const pm = (prev || '').match(/(\d{1,3}(?:[.,]\d{3})+|\d{4,})/); if (pm) { m = [0, pm[1], raw]; tag = ''; } }
       const now = m ? fmtPrice(m[2]) : (fmtPrice(raw) || (align === 'left' ? 'Liên hệ' : '—'));

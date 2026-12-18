@@ -1,6 +1,6 @@
 // Đọc file PDF bảng giá (dạng bảng xuất từ Excel) và tách thành nhóm hàng, sản phẩm, ảnh.
 window.QuoteParser = (() => {
-  const S = 3; // độ phân giải khi cắt ảnh (3 = 216 dpi)
+  let S = 3; // độ phân giải khi cắt ảnh (3 = 216 dpi); trang khổ lớn (A1…) dùng thấp hơn để điện thoại không hết bộ nhớ
   const nfc = s => (s || '').normalize('NFC');
   const clean = s => nfc(s).replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').replace(/\s+([,.:;])/g, '$1').trim();
   const mul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
@@ -135,15 +135,124 @@ window.QuoteParser = (() => {
     return { url, w: Math.round(cw * k), h: Math.round(ch * k) };
   }
 
-  const isPrice = s => /\d{1,3}([.,]\d{3})+|\d{4,}/.test(s);
-  const VAT = /\(?\s*GI[ÁA]\s*(Đ[ÃA]\s*|CH[ƯU]A\s*)?BAO\s*G[ỒO]M\s*VAT\s*\)?/iu;
+  const isPrice = s => /\d{1,3}([.,]\d{3})+|\d{4,}|\d+\s*K\b/i.test(s);
+  const VAT = /\(?\s*(GI[ÁA]\s*(Đ[ÃA]\s*|CH[ƯU]A\s*)?BAO\s*G[ỒO]M|C[ÓO]|KH[ÔO]NG)\s*VAT\s*\)?/iu;
+  const PH = /H[ÌI]NH\s*[ẢA]NH\s*\d*/giu; // chữ "HÌNH ẢNH 1" để sẵn trong ô ảnh
+  const fixSt = s => s.replace(/^H[ÉÊE]T\b/iu, 'HẾT');
+  // ảnh nằm trong ô: tâm ảnh trong ô, hoặc ảnh dài phủ qua nhiều ô (cắt theo từng ô)
+  const inBox = (r, a) => {
+    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    if (cx >= a.x0 && cx < a.x1 && cy > a.y0 && cy < a.y1) return true;
+    const ix = Math.min(r.x1, a.x1) - Math.max(r.x0, a.x0), iy = Math.min(r.y1, a.y1) - Math.max(r.y0, a.y0);
+    return ix >= 0.6 * Math.min(a.x1 - a.x0, r.x1 - r.x0) && iy >= 0.6 * Math.min(a.y1 - a.y0, r.y1 - r.y0);
+  };
 
   function splitName(raw) {
     const m = raw.match(VAT);
     let vat = null, name = raw;
-    if (m) { vat = /CH[ƯU]A/i.test(m[0]) ? 'no' : 'yes'; name = raw.replace(VAT, ' '); }
+    if (m) { vat = /CH[ƯU]A|KH[ÔO]NG/i.test(m[0]) ? 'no' : 'yes'; name = raw.replace(VAT, ' '); }
     name = clean(name.replace(/\(\s*\)/g, '')).replace(/[(\s]+$/, '');
     return { name, vat };
+  }
+
+  // ---- Trang dạng tờ rơi / catalog (không có bảng): tên sản phẩm, thông số, "GIÁ BÁN : 15.000", ảnh bên cạnh ----
+  const PRICE_LINE = /GI[ÁA]\s*(B[ÁA]N|BU[ÔO]N|S[ỈI]|L[ẺE]|Đ[ẠA]I\s*L[ÝY])?\s*[:：]\s*([\d.,]{4,}\s*(đ|vn[đd]|k)?)/iu;
+  function lineObjs(items) {
+    const its = items.slice().sort((p, q) => p.yb - q.yb || p.x - q.x);
+    const lines = [];
+    for (const t of its) {
+      const l = lines.find(l => Math.abs(l.yb - t.yb) < 0.45 * Math.max(l.fs, t.fs));
+      if (l) { l.items.push(t); l.fs = Math.max(l.fs, t.fs); } else lines.push({ yb: t.yb, fs: t.fs, items: [t] });
+    }
+    return lines.map(l => {
+      l.items.sort((p, q) => p.x - q.x);
+      let s = '', prev = null;
+      for (const t of l.items) { s += prev && t.x - prev.x1 > 0.2 * t.fs && !/\s$/.test(s) ? ' ' + t.s : t.s; prev = t; }
+      return { s: clean(s.replace(/^[•●▪◦·\-–*]+\s*/, '')), yb: l.yb, fs: l.fs, top: l.yb - l.fs, x0: l.items[0].x, x1: Math.max(...l.items.map(t => t.x1)) };
+    }).filter(l => l.s).sort((p, q) => p.yb - q.yb);
+  }
+  const isFlyer = texts => {
+    const ls = lineObjs(texts);
+    return ls.some(l => PRICE_LINE.test(l.s)) && !ls.some(l => /^STT\b/i.test(l.s) || /\bSTT\b.*T[ÊE]N/i.test(l.s));
+  };
+  function flyer(texts, imgs, cv, vp1, out, section, cur) {
+    const ls = lineObjs(texts), H = vp1.height;
+    const pi = ls.map((l, i) => PRICE_LINE.test(l.s) ? i : -1).filter(i => i >= 0);
+    let head = null, from = 0;
+    if (ls.length && ls[0].top < H * 0.1 && pi[0] > 0 && !PRICE_LINE.test(ls[0].s)) { head = ls[0].s.toUpperCase(); from = 1; }
+    const foot = ls.slice(pi[pi.length - 1] + 1).map(l => l.s).filter(t => t.length > 8);
+    if (foot.length && !out.notes.includes(foot[0]) && out.notes.length < 1) out.notes.push(foot[0]);
+    const sec = section(head || (cur ? cur.name : 'SẢN PHẨM'));
+    let prevY = from ? ls[0].yb + ls[0].fs * 0.3 : 0;
+    const used = new Set();
+    for (const k of pi) {
+      const pl = ls[k];
+      const band = ls.slice(from, k).filter(l => l.yb > prevY - 0.1 && !/^TH[ÔO]NG\s*S[ỐO]/iu.test(l.s));
+      from = k + 1;
+      const m = pl.s.match(PRICE_LINE);
+      const nameL = band[0];
+      const y0 = nameL ? nameL.top - pl.fs : prevY, y1 = pl.yb + pl.fs;
+      prevY = pl.yb + pl.fs * 0.3;
+      if (!nameL) continue;
+      const desc = band.slice(1).map(l => l.s.replace(/\s*:\s*$/, '')).filter(Boolean);
+      // ảnh: ảnh nằm cùng hàng với khối chữ này nhiều nhất
+      const cand = imgs.map((r, i) => ({ r, i, ov: Math.min(r.y1, y1) - Math.max(r.y0, y0) }))
+        .filter(c => !used.has(c.i) && c.ov > 0.4 * Math.min(c.r.y1 - c.r.y0, y1 - y0))
+        .sort((p, q) => q.ov * (q.r.x1 - q.r.x0) - p.ov * (p.r.x1 - p.r.x0));
+      const pics = [];
+      for (const c of cand.slice(0, 1)) {
+        used.add(c.i);
+        const r = { x0: Math.max(0, c.r.x0), y0: Math.max(0, c.r.y0), x1: Math.min(vp1.width, c.r.x1), y1: Math.min(H, c.r.y1) };
+        const im = crop(cv, r, { max: 900 });
+        if (im) pics.push(im);
+      }
+      const { name, vat } = splitName(nameL.s);
+      const no = sec.items.filter(x => x.type === 'product').length + 1;
+      sec.items.push({ type: 'product', no: String(no), name, vat, pics, desc: desc.join(' · '),
+        variants: [{ label: '', price: clean(m[2]).replace(/,/g, '.'), status: '' }] });
+    }
+  }
+
+  // ---- Tự chia nhóm theo loại hàng khi file gộp nhiều loại vào một nhóm ----
+  const plain = s => nfc(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toUpperCase();
+  const CATS = [
+    ['SẠC DỰ PHÒNG', /^(SAC DU PHONG|SDP|PIN DU PHONG)\b/],
+    ['BỘ SẠC', /^BO SAC\b/],
+    ['CỦ SẠC', /^CU SAC\b/],
+    ['CÁP SẠC', /^(CAP SAC|CAP)\b/],
+    ['TAI NGHE', /^(TAI NGHE|AIRPODS?)\b/],
+    ['LOA', /^LOA\b/],
+    ['ĐỒNG HỒ', /^DONG HO\b/],
+    ['CƯỜNG LỰC', /^(CUONG LUC|KINH CUONG LUC)\b/],
+    ['ỐP LƯNG', /^OP LUNG\b/],
+  ];
+  const catOf = name => { const p = plain(name).trim(); const c = CATS.find(c => c[1].test(p)); return c ? c[0] : null; };
+  function autoGroup(out) {
+    const res = [];
+    for (const sec of out.sections) {
+      const pn = plain(sec.name);
+      const own = CATS.filter(c => pn.includes(plain(c[0])));
+      const prods = sec.items.filter(i => i.type === 'product');
+      const kinds = new Set(prods.map(i => catOf(i.name)).filter(Boolean));
+      // chỉ chia khi tên nhóm nói đúng 1 loại mà trong nhóm có hàng loại khác
+      if (own.length !== 1 || /[-+&,\/]|KHAC/.test(pn) || kinds.size < 2) { res.push(sec); continue; }
+      const ownName = own[0][0], parts = new Map();
+      const at = pn.indexOf(plain(ownName));
+      const nameFor = k => k === ownName ? sec.name : sec.name.slice(0, at) + k + sec.name.slice(at + ownName.length);
+      let last = sec.name;
+      for (const it of sec.items) {
+        const k = it.type === 'product' ? catOf(it.name) : null;
+        const n = k ? nameFor(k) : last;
+        last = n;
+        if (!parts.has(n)) parts.set(n, []);
+        parts.get(n).push(it);
+      }
+      for (const [name, items] of parts) res.push({ name, items });
+    }
+    // nhóm trùng tên thì nối lại
+    const m = [];
+    for (const s of res) { const t = m.find(x => x.name === s.name); if (t) t.items.push(...s.items); else m.push(s); }
+    out.sections = m;
   }
 
   async function parse(file, onProgress) {
@@ -173,6 +282,7 @@ window.QuoteParser = (() => {
         texts.push({ s: nfc(it.str), x: m[4], x1: m[4] + it.width * Math.hypot(vt[0], vt[1]), yb: m[5], fs, cy: m[5] - fs * 0.35 });
       }
       // vẽ trang để cắt ảnh
+      S = Math.min(3, Math.sqrt(14e6 / (vp1.width * vp1.height)));
       const vp = page.getViewport({ scale: S });
       const cv = document.createElement('canvas');
       cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
@@ -180,6 +290,10 @@ window.QuoteParser = (() => {
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
+      if (isFlyer(texts)) {
+        flyer(texts, imgs, cv, vp1, out, section, cur);
+        cv.width = cv.height = 0; page.cleanup(); continue;
+      }
       const H = [], V = [];
       for (const [x0, y0, x1, y1] of segs) {
         if (Math.abs(y1 - y0) < 0.6 && Math.abs(x1 - x0) > 1) H.push({ c: (y0+y1)/2, a: Math.min(x0,x1), b: Math.max(x0,x1) });
@@ -217,9 +331,9 @@ window.QuoteParser = (() => {
               if (carry[j]) { sec.items.push({ type: 'title', text: carry[j] }); carry[j] = ''; }
               for (const r of hi) {
                 const im = crop(cv, { x0: Math.max(r.x0, hx0 + 1), x1: Math.min(r.x1, hx1 - 1), y0: Math.max(r.y0, band.y0 + 1), y1: Math.min(r.y1, band.y1 - 1) }, { max: 1400 });
-                if (im) sec.items.push({ type: 'pic', img: im, wide: (r.x1 - r.x0) > 0.42 * (hx1 - hx0) });
+                if (im && im.h >= im.w * 0.12) sec.items.push({ type: 'pic', img: im, wide: (r.x1 - r.x0) > 0.42 * (hx1 - hx0) });
               }
-            } else if (ht) {
+            } else if (ht && !/H[ÌI]NH\s*[ẢA]NH|GI[ÁA]\s*BU[ÔO]N|T[ÌI]NH\s*TR[ẠA]NG|^STT\b/iu.test(ht)) {
               if (carry[j]) sec.items.push({ type: 'title', text: carry[j] });
               carry[j] = ht;
             }
@@ -230,11 +344,12 @@ window.QuoteParser = (() => {
         const y0 = rows[i], y1 = rows[i+1];
         if (y1 - y0 < 4) continue;
         const bt = texts.filter(t => t.cy > y0 && t.cy < y1 && (t.x + t.x1) / 2 > left && (t.x + t.x1) / 2 < right);
-        const bi = imgs.filter(r => (r.y0 + r.y1) / 2 > y0 && (r.y0 + r.y1) / 2 < y1);
+        const bi = imgs.filter(r => inBox(r, { x0: -1e9, x1: 1e9, y0, y1 }));
+        const biC = imgs.filter(r => (r.y0 + r.y1) / 2 > y0 && (r.y0 + r.y1) / 2 < y1); // ảnh có tâm trong dòng
         const seps = VG.filter(g => g.c > left + 2 && g.c < right - 2 && cover(g, y0, y1) >= 0.35 * (y1 - y0)).map(g => g.c);
         const edges = [left, ...seps, right];
         const all = textOf(bt);
-        if (!seps.length && !bi.length) { // dòng tiêu đề
+        if (!seps.length && !biC.length) { // dòng tiêu đề
           flushBlock();
           if (!all) continue;
           if (!out.title) { out.title = all; continue; }
@@ -257,12 +372,14 @@ window.QuoteParser = (() => {
             for (let k = 0; k + 1 < ce.length; k++) {
               const c = { x0: a, x1: b, y0: ce[k], y1: ce[k+1] };
               c.texts = bt.filter(t => { const cx = (t.x + t.x1) / 2; return cx >= a && cx < b && t.cy > c.y0 && t.cy < c.y1; });
-              c.text = textOf(c.texts);
-              c.imgs = bi.filter(r => { const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2; return cx >= a && cx < b && cy > c.y0 && cy < c.y1; });
+              c.text = clean(textOf(c.texts).replace(PH, ' '));
+              c.imgs = bi.filter(r => inBox(r, c));
               cells.push(c);
             }
             const tl = cells.reduce((s, c) => s + c.text.length, 0), ic = cells.reduce((s, c) => s + c.imgs.length, 0);
-            cols.push({ j, cells, tl, ic, img: j >= 1 && ic > 0 && tl < 6 });
+            // ảnh có tâm trong cột: cột ảnh. Ảnh rộng phủ cả dòng (trang chụp lại): chỉ nhận cột không có chữ
+            const icC = bi.filter(r => { const cx = (r.x0 + r.x1) / 2; return cx >= a && cx < b; }).length;
+            cols.push({ j, cells, tl, ic, img: j >= 1 && ic > 0 && (icC > 0 ? tl < 6 : tl === 0) });
           }
           const nameCol = cols[1].img ? null : cols[1];
           const rest = cols.filter(c => c.j >= 2 && !c.img);
@@ -284,7 +401,7 @@ window.QuoteParser = (() => {
               if (isShared) { if (!shared.includes(c.text)) shared.push(c.text); } else det.push(c.text);
             }
             const st = at(statusCol, yc);
-            return { label: det.join(' · '), price: clean(pc.text), status: st ? st.text : '' };
+            return { label: det.join(' · '), price: clean(pc.text), status: st ? fixSt(st.text) : '' };
           });
           const { name, vat } = splitName(nameCol ? nameCol.cells.map(c => c.text).filter(Boolean).join(' ') : '');
           const pics = [];
@@ -300,12 +417,12 @@ window.QuoteParser = (() => {
           section(cur ? cur.name : 'Sản phẩm').items.push(p);
           continue;
         }
-        if (/\bSTT\b|TÊN SẢN PHẨM|TÊN SP/i.test(all) && !bi.length) { flushBlock(); continue; } // dòng tên cột
+        if (/\bSTT\b|TÊN SẢN PHẨM|TÊN SP/i.test(all) && !biC.length) { flushBlock(); continue; } // dòng tên cột
         // phần khác (ví dụ bảng cường lực): giữ nguyên dạng ảnh
         seenContent = true;
         if (block && Math.abs(block.y1 - 1 - y0) < 1.5) block.y1 = y1 + 1;
         else { flushBlock(); block = { x0: left - 1, x1: right + 1, y0: y0 - 1, y1: y1 + 1, bands: [] }; }
-        block.bands.push({ y0, y1, img: bi.length > 0 });
+        block.bands.push({ y0, y1, img: biC.length > 0 });
       }
       flushBlock();
       cv.width = cv.height = 0;
@@ -313,8 +430,10 @@ window.QuoteParser = (() => {
     }
     for (const k in carry) if (carry[k] && cur) cur.items.push({ type: 'title', text: carry[k] });
     out.sections = out.sections.filter(s => s.items.length);
+    autoGroup(out);
+    if (!out.title && file.name) out.title = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().toUpperCase();
     await pdf.destroy();
     return out;
   }
-  return { parse };
+  return { parse, autoGroup, catOf };
 })();
