@@ -23,7 +23,7 @@ Gửi Zalo và tải file cần mở app bằng **Safari** hoặc trình duyệt
 
 Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
-**Hình chìm chống lấy ảnh** (bật sẵn, tắt ở ô "Hình chìm logo…"): logo sư tử Phụ kiện Hoàng Đế được gắn mờ thẳng vào từng ảnh sản phẩm, kèm dòng chữ nhỏ "© Phụ kiện Hoàng Đế" ở góc ảnh; mỗi trang có thêm logo rất mờ ở giữa; bìa có logo vàng. Ai cắt hay tách ảnh ra cũng còn logo.
+**Hình chìm chống lấy ảnh** (bật sẵn, tắt ở ô "Hình chìm logo…"): logo sư tử Phụ kiện Hoàng Đế được gắn rất nhẹ thẳng vào giữa từng ảnh sản phẩm, kèm dòng chữ nhỏ "© Phụ kiện Hoàng Đế" ở góc ảnh; bìa có logo vàng. Ai cắt hay tách ảnh ra cũng còn logo.
 
 Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng file thông minh**, bấm vào là tới trang hướng dẫn khách cách dùng file: mục lục, thanh thư mục, nhãn màu, nút Gọi và Zalo. File hướng dẫn riêng để gửi kèm: [`vi-du/huong-dan-su-dung-file.pdf`](vi-du/huong-dan-su-dung-file.pdf).
 

@@ -132,22 +132,18 @@
     const c = document.createElement('canvas'), W = c.width = im.naturalWidth, H = c.height = im.naturalHeight, x = c.getContext('2d');
     x.drawImage(im, 0, 0);
     const r = BRAND_LOGO.ratio;
-    // logo giữa ảnh; ảnh dài ngang thì lặp lại cách đều để cắt chỗ nào cũng dính logo
-    let lw = Math.min(W * 0.42, H * 0.62 / r); const lh = lw * r;
-    const n = Math.max(1, Math.round(W / (lw * 2.4)));
-    // nổi nhẹ kiểu dập chìm: lớp sáng lệch xuống, lớp tối lên trên, thấy được trên cả nền trắng lẫn nền đen
-    const d = Math.max(1, Math.round(lw / 160));
+    // logo giữa ảnh rất nhẹ, chỉ thấy khi nhìn kỹ
+    const lw = Math.min(W * 0.3, H * 0.5 / r), lh = lw * r;
+    const n = Math.max(1, Math.round(W / (lw * 3)));
     for (let k = 0; k < n; k++) {
       const lx = (W / n) * (k + 0.5) - lw / 2, ly = (H - lh) / 2;
-      x.globalAlpha = 0.16; x.drawImage(wmWhite, lx + d, ly + d, lw, lh);
-      x.globalAlpha = 0.11; x.drawImage(wmLogo, lx, ly, lw, lh);
+      x.globalAlpha = 0.07; x.drawImage(wmWhite, lx + 1, ly + 1, lw, lh);
+      x.globalAlpha = 0.045; x.drawImage(wmLogo, lx, ly, lw, lh);
     }
-    // chữ nhỏ ở góc dưới
-    const fs = Math.max(10, Math.round(Math.min(W, H) * 0.045));
-    x.globalAlpha = 0.38; x.font = '600 ' + fs + 'px "Be Vietnam Pro", system-ui, sans-serif';
-    x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillStyle = '#ffffff';
-    x.fillText('© Phụ kiện Hoàng Đế', W - fs * 0.6 + 1, H - fs * 0.45 + 1);
-    x.fillStyle = '#111111'; x.fillText('© Phụ kiện Hoàng Đế', W - fs * 0.6, H - fs * 0.45);
+    const fs = Math.max(9, Math.round(Math.min(W, H) * 0.035));
+    x.globalAlpha = 0.25; x.font = '600 ' + fs + 'px "Be Vietnam Pro", system-ui, sans-serif';
+    x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillStyle = '#111111';
+    x.fillText('© Phụ kiện Hoàng Đế', W - fs * 0.6, H - fs * 0.45);
     return c.toDataURL('image/jpeg', 0.9);
   }
   async function markAll(d) {
