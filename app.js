@@ -107,13 +107,42 @@
 
   // Cách 2: đưa file PDF lên kho của trang rồi cho một liên kết để mở. iPhone mở PDF ở ngoài, có nút Chia sẻ.
   let openUrl = '', openFor = null, openId = '';
+  const pdfName = () => { const o = opts(); return fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf'; };
+  // Cách của trình duyệt thường (Safari, Chrome): bảng Chia sẻ của máy, hoặc tải trực tiếp
+  async function shareOrDownload() {
+    const msg = $('saveMsg'), name = pdfName();
+    msg.classList.remove('err');
+    let file = null;
+    try { file = new File([out.blob], name, { type: 'application/pdf' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); msg.textContent = 'Xong.'; return true; }
+      catch (e) { if (e && e.name === 'AbortError') { msg.textContent = 'Bạn đã đóng bảng chia sẻ.'; return true; } }
+    }
+    try {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(out.blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      msg.textContent = 'Đã tải file. Trên iPhone, file nằm trong ứng dụng Tệp, thư mục Tải về.';
+      return true;
+    } catch (e) { return false; }
+  }
+  const outsideClaude = () => !window.claude;
+
   async function makeLink() {
     const msg = $('saveMsg');
+    if (outsideClaude()) { // Safari: mở PDF ở thẻ mới, có nút Chia sẻ
+      const u = URL.createObjectURL(out.blob);
+      const w = window.open(u, '_blank');
+      if (!w) { $('openLink').href = u; show('openWrap', true); msg.textContent = 'Bấm nút đen "Mở file PDF" bên dưới, rồi bấm nút Chia sẻ của iPhone.'; }
+      return;
+    }
     if (openFor === out && openUrl) return showLink();
     msg.classList.remove('err'); msg.textContent = 'Đang chuẩn bị file PDF…';
     let a = null;
     try { a = window.claude?.use ? await Promise.race([window.claude.use('assets'), new Promise(r => setTimeout(() => r(null), 10000))]) : null; } catch (e) { a = null; }
-    if (!a) { msg.textContent = 'Không chuẩn bị được file ở đây. Hãy mở trang này trên máy tính.'; msg.classList.add('err'); return; }
+    if (!a) {
+      if (await shareOrDownload()) return;
+      msg.textContent = 'App Claude trên iPhone chưa cho tải file từ trang này. Anh mở app bằng Safari để tải nhé.'; msg.classList.add('err'); return;
+    }
     try {
       const r = await a.upload(out.blob, { type: 'application/pdf' });
       if (openId) { try { await a.delete(openId); } catch (e) {} } // xoá bản cũ của lần trước
@@ -132,7 +161,8 @@
 
   async function save() {
     if (!out) return;
-    const o = opts(); const name = fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf';
+    if (outsideClaude()) { await shareOrDownload(); return; } // Safari, Chrome…
+    const name = pdfName();
     $('saveMsg').classList.remove('err');
     $('saveMsg').textContent = 'Đang mở hộp lưu file…';
     const d = dl || await Promise.race([getDl(), new Promise(r => setTimeout(() => r(null), 6000))]);
@@ -143,12 +173,7 @@
         if (e && e.code === 'rate_limited') { $('saveMsg').textContent = 'Đang có một hộp lưu file mở, thử lại sau giây lát.'; return; }
       }
     }
-    if (window.claude) return makeLink(); // trong app Claude: dùng cách mở file PDF
-    try {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(out.blob); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      $('saveMsg').textContent = 'Nếu file chưa tải về, hãy mở trang này trên claude.ai.';
-    } catch (e) { $('saveMsg').textContent = 'Không tải được file ở đây.'; }
+    return makeLink(); // trong app Claude: thử cách mở file PDF
   }
 
   $('file').addEventListener('change', e => { handle(e.target.files[0]); e.target.value = ''; });
