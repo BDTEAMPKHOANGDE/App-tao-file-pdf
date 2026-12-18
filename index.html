@@ -26,6 +26,7 @@ h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:14px 0 8px;font-weight
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 button,.btn{font:600 16px/1 "Be Vietnam Pro",system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:12px;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .primary{background:var(--y);color:#111}
+.dark{background:#111;color:#fff;text-decoration:none;width:100%}
 .ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
 button:focus-visible,.drop:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
@@ -70,7 +71,7 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
 <main>
   <header>
     <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 2h9l5 5v15H6z" fill="#ffe600"/><path d="M9 11h8M9 15h8M9 19h5" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg></div>
-    <strong>Bảng giá đẹp</strong>
+    <strong>Bảng giá đẹp</strong><small style="color:var(--mute);margin-left:auto">bản 7</small>
   </header>
   <h1>Sắp xếp bảng giá PDF</h1>
   <p class="lead">Chọn file PDF báo giá của công ty. App tự sắp lại thành bản gọn gàng, chữ to: có mục lục, ảnh rõ, giá và tình trạng hàng dễ nhìn, xem tốt trên điện thoại và máy tính.</p>
@@ -100,7 +101,9 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
             <button class="primary" id="save" type="button">Tải PDF đẹp về máy</button>
             <button class="ghost" id="again" type="button">Chọn file khác</button>
           </div>
+          <button class="ghost" id="share" type="button" style="width:100%;margin-top:10px">Mở PDF để chia sẻ (Zalo, Tệp)</button>
           <p class="msg" id="saveMsg"></p>
+          <div id="openWrap" class="hidden" style="margin-top:10px"><a class="btn dark" id="openLink" href="#" target="_blank" rel="noopener">Mở file PDF</a></div>
           <div class="filter">
             <h2>Khổ giấy</h2>
             <div class="seg" role="radiogroup" style="margin-top:8px">
@@ -145,9 +148,9 @@ input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padd
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="fonts.js"></script>
-<script src="parse.js"></script>
-<script src="build.js"></script>
-<script src="app.js"></script>
+<script src="fonts.js?v=7"></script>
+<script src="parse.js?v=7"></script>
+<script src="build.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

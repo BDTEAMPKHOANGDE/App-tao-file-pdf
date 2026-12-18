@@ -75,7 +75,7 @@
     if (nf) { $('sP').textContent = 0; $('sS').textContent = 0; $('sG').textContent = 0; $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Không có sản phẩm nào khớp bộ lọc.'; $('pvH').textContent = 'Xem trước'; return; }
     window.__out = out; window.__data = data;
     $('sP').textContent = out.products; $('sS').textContent = out.sections; $('sG').textContent = out.pages;
-    $('saveMsg').textContent = '';
+    $('saveMsg').textContent = ''; show('openWrap', false);
     await preview(out.blob);
   }
 
@@ -103,25 +103,45 @@
     }
   }
 
+  // Cách 2: đưa file PDF lên kho của trang rồi cho một liên kết để mở. iPhone mở PDF ở ngoài, có nút Chia sẻ.
+  let openUrl = '', openFor = null, openId = '';
+  async function makeLink() {
+    const msg = $('saveMsg');
+    if (openFor === out && openUrl) return showLink();
+    msg.classList.remove('err'); msg.textContent = 'Đang chuẩn bị file PDF…';
+    let a = null;
+    try { a = window.claude?.use ? await Promise.race([window.claude.use('assets'), new Promise(r => setTimeout(() => r(null), 10000))]) : null; } catch (e) { a = null; }
+    if (!a) { msg.textContent = 'Không chuẩn bị được file ở đây. Hãy mở trang này trên máy tính.'; msg.classList.add('err'); return; }
+    try {
+      const r = await a.upload(out.blob, { type: 'application/pdf' });
+      if (openId) { try { await a.delete(openId); } catch (e) {} } // xoá bản cũ của lần trước
+      openUrl = r.url; openId = r.id; openFor = out;
+      showLink();
+    } catch (e) {
+      msg.textContent = e && e.code === 'too_large' ? 'File quá lớn. Hãy lọc bớt sản phẩm rồi thử lại.' : 'Chưa chuẩn bị được file, hãy thử lại sau giây lát.';
+      msg.classList.add('err');
+    }
+  }
+  function showLink() {
+    const l = $('openLink'); l.href = openUrl; show('openWrap', true);
+    $('saveMsg').classList.remove('err');
+    $('saveMsg').textContent = 'File đã sẵn sàng. Bấm nút đen "Mở file PDF" bên dưới, rồi bấm nút Chia sẻ của iPhone để lưu vào Tệp hoặc gửi Zalo.';
+  }
+
   async function save() {
     if (!out) return;
     const o = opts(); const name = fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf';
     $('saveMsg').classList.remove('err');
     $('saveMsg').textContent = 'Đang mở hộp lưu file…';
-    const d = dl || await Promise.race([getDl(), new Promise(r => setTimeout(() => r(null), 8000))]);
+    const d = dl || await Promise.race([getDl(), new Promise(r => setTimeout(() => r(null), 6000))]);
     if (d) {
-      try { await d.save({ filename: name, data: out.blob }); $('saveMsg').textContent = 'Xong. Trên iPhone, chọn "Lưu vào Tệp" hoặc gửi qua Zalo trong bảng chia sẻ.'; }
+      try { await d.save({ filename: name, data: out.blob }); $('saveMsg').textContent = 'Xong. Trên iPhone, chọn "Lưu vào Tệp" hoặc gửi qua Zalo trong bảng chia sẻ.'; return; }
       catch (e) {
-        if (e && e.code === 'declined') $('saveMsg').textContent = 'Bạn đã huỷ lưu file.';
-        else if (e && e.code === 'rate_limited') $('saveMsg').textContent = 'Đang có một hộp lưu file mở, thử lại sau giây lát.';
-        else { $('saveMsg').textContent = 'Không lưu được ở đây. Hãy mở trang này trên trình duyệt hoặc máy tính.'; $('saveMsg').classList.add('err'); }
+        if (e && e.code === 'declined') { $('saveMsg').textContent = 'Bạn đã huỷ lưu file.'; return; }
+        if (e && e.code === 'rate_limited') { $('saveMsg').textContent = 'Đang có một hộp lưu file mở, thử lại sau giây lát.'; return; }
       }
-      return;
     }
-    if (window.claude) { // trong app Claude: không dùng cách tải thường (iPhone sẽ báo lỗi)
-      $('saveMsg').textContent = 'Chưa mở được hộp lưu file. Hãy đóng trang này, mở lại rồi bấm Tải lần nữa.';
-      $('saveMsg').classList.add('err'); return;
-    }
+    if (window.claude) return makeLink(); // trong app Claude: dùng cách mở file PDF
     try {
       const a = document.createElement('a'); a.href = URL.createObjectURL(out.blob); a.download = name;
       document.body.appendChild(a); a.click(); a.remove();
@@ -136,6 +156,7 @@
   ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('on'); }));
   drop.addEventListener('drop', e => handle(e.dataTransfer.files[0]));
   $('save').addEventListener('click', save);
+  $('share').addEventListener('click', makeLink);
   $('again').addEventListener('click', () => $('file').click());
   ['oTitle', 'oSub', 'oDate', 'oContact', 'oNew', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
   $('fReset').addEventListener('click', () => {
