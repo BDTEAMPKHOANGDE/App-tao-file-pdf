@@ -56,6 +56,80 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
+  // Ảnh sản phẩm anh thêm: cắt bớt viền trống rồi đặt vào thẻ sản phẩm như hàng trong bảng giá
+  const NEWSEC = 'SẢN PHẨM MỚI';
+  let uid = 0;
+  async function trimImage(img) {
+    try {
+      const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = img.url; });
+      const c = document.createElement('canvas'); c.width = img.w; c.height = img.h;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, img.w, img.h).data, W = img.w, H = img.h;
+      const bg = [d[0], d[1], d[2]], diff = i => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 40;
+      let t = 0, b = H - 1, l = 0, r = W - 1;
+      const rowHas = yy => { for (let xx = 0; xx < W; xx += 2) if (diff((yy * W + xx) * 4)) return true; return false; };
+      const colHas = xx => { for (let yy = t; yy <= b; yy += 2) if (diff((yy * W + xx) * 4)) return true; return false; };
+      while (t < b && !rowHas(t)) t++; while (b > t && !rowHas(b)) b--;
+      while (l < r && !colHas(l)) l++; while (r > l && !colHas(r)) r--;
+      const m = Math.round(Math.max(r - l, b - t) * 0.04);
+      l = Math.max(0, l - m); t = Math.max(0, t - m); r = Math.min(W - 1, r + m); b = Math.min(H - 1, b + m);
+      const w = r - l + 1, h = b - t + 1;
+      if (w < W * 0.2 || h < H * 0.2 || (w === W && h === H)) return img;
+      const o = document.createElement('canvas'); o.width = w; o.height = h;
+      const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, w, h); ox.drawImage(c, l, t, w, h, 0, 0, w, h);
+      return { url: o.toDataURL('image/jpeg', 0.9), w, h };
+    } catch (e) { return img; }
+  }
+  const nameFromFile = (n, k) => {
+    const t = n.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    return !t || /^(img|image|photo|anh|dsc|screenshot|z\d)?\s*[\d\s]*$/i.test(t) || /^z\d+/i.test(t) ? 'Sản phẩm mới ' + k : t;
+  };
+  const nextNo = sec => sec ? sec.items.reduce((m, it) => Math.max(m, parseInt(it.no) || 0), 0) + 1 : 1;
+
+  // ô sửa tên, giá, tình trạng, nhóm cho từng ảnh sản phẩm đã thêm
+  function renderImgEdit() {
+    const list = $('imgList'); list.textContent = '';
+    const rows = [];
+    data.sections.forEach(sec => sec.items.forEach(it => { if (it.fromImg) rows.push({ sec, it }); }));
+    show('imgEdit', rows.length > 0);
+    const groups = [...new Set([...data.sections.map(x => x.name), NEWSEC])];
+    for (const { sec, it } of rows) {
+      const row = document.createElement('div'); row.className = 'irow';
+      const th = document.createElement('img'); th.src = it.pics[0].url; th.alt = '';
+      const box = document.createElement('div'); box.className = 'ifields';
+      const mk = (lab, el) => { const l = document.createElement('label'); l.textContent = lab; box.append(l, el); return el; };
+      const nm = mk('Tên sản phẩm', document.createElement('input')); nm.type = 'text'; nm.value = it.name;
+      const pr = mk('Giá (để trống là "Liên hệ")', document.createElement('input')); pr.type = 'text'; pr.inputMode = 'numeric'; pr.placeholder = 'Ví dụ: 150000'; pr.value = it.variants[0].price;
+      const st = mk('Tình trạng', document.createElement('select'));
+      ['Còn hàng', 'Còn ít', 'Hết hàng'].forEach(v => st.add(new Option(v, v, false, it.variants[0].status === v)));
+      const gr = mk('Nhóm hàng', document.createElement('select'));
+      groups.forEach(g => gr.add(new Option(g, g, false, g === sec.name)));
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'ghost small'; del.textContent = 'Bỏ ảnh này';
+      box.append(del);
+      nm.addEventListener('input', () => { it.name = nm.value.trim() || 'Sản phẩm'; changed(); });
+      pr.addEventListener('input', () => { const t = pr.value.trim(), n = t.replace(/[^\d]/g, ''); it.variants[0].price = /^[\d.,\s]*(đ|vnđ|vnd)?$/i.test(t) && n ? Number(n).toLocaleString('vi-VN').replace(/,/g, '.') : t; changed(); });
+      st.addEventListener('change', () => { it.variants[0].status = st.value; changed(); });
+      gr.addEventListener('change', () => { moveItem(it, gr.value); });
+      del.addEventListener('click', () => { removeItem(it); });
+      row.append(th, box); list.append(row);
+    }
+  }
+  function findItem(it) { for (const s of data.sections) { const i = s.items.indexOf(it); if (i >= 0) return { s, i }; } return null; }
+  function moveItem(it, name) {
+    const f = findItem(it); if (!f || f.s.name === name) return;
+    f.s.items.splice(f.i, 1);
+    let t = data.sections.find(x => x.name === name);
+    if (!t) { t = { name, items: [] }; data.sections.push(t); }
+    it.no = String(nextNo(t)); t.items.push(it);
+    data.sections = data.sections.filter(x => x.items.length);
+    fillSections(); renderImgEdit(); changed();
+  }
+  function removeItem(it) {
+    const f = findItem(it); if (!f) return;
+    f.s.items.splice(f.i, 1); data.sections = data.sections.filter(x => x.items.length);
+    fillSections(); renderImgEdit(); changed();
+  }
+
   // Ghép kết quả của nhiều file: nhóm hàng trùng tên thì nối tiếp nhau
   function merge(all, part) {
     if (!all.title && part.title) all.title = part.title;
@@ -67,21 +141,26 @@
     all.pages += part.pages || 0;
   }
 
-  async function handle(input) {
+  async function handle(input, add) {
     const files = [...(input && input.length !== undefined ? input : [input])].filter(Boolean);
+    add = !!(add && data);
     if (!files.length || busy) return;
     const ok = files.filter(f => isPdf(f) || isImg(f));
     if (!ok.length) { $('dropS').textContent = 'Hãy chọn file PDF hoặc ảnh (JPG, PNG).'; return; }
     busy = true;
     const first = ok.find(isPdf) || ok[0];
-    fileName = ok.length > 1 ? first.name.replace(/\.[^.]+$/, '') + ' (ghép ' + ok.length + ' file)' : first.name.replace(/\.[^.]+$/, '');
-    $('dropT').textContent = ok.length > 1 ? ok.length + ' file đã chọn' : ok[0].name;
-    $('dropS').textContent = ok.length > 1 ? ok.map(f => f.name).join(', ') : 'Bấm để chọn file khác';
+    if (!add) {
+      fileName = ok.length > 1 ? first.name.replace(/\.[^.]+$/, '') + ' (ghép ' + ok.length + ' file)' : first.name.replace(/\.[^.]+$/, '');
+      $('dropT').textContent = ok.length > 1 ? ok.length + ' file đã chọn' : ok[0].name;
+      $('dropS').textContent = ok.length > 1 ? ok.map(f => f.name).join(', ') : 'Bấm để chọn file khác';
+    } else $('dropS').textContent = 'Đã thêm: ' + ok.map(f => f.name).join(', ');
     show('work', true); show('prog', true); show('done', false); show('jpgBox', false);
     $('progT').textContent = 'Đang đọc file…'; $('progB').style.width = '0%'; $('progS').classList.remove('err');
     $('progS').textContent = 'Mỗi trang mất khoảng một giây.';
     $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Đang sắp xếp…';
-    const all = { title: '', notes: [], sections: [], pages: 0 };
+    // thêm vào bản đang có: giữ nguyên các nhóm cũ, nối thêm ảnh / file mới
+    const all = add ? { ...data, notes: data.notes.slice(), sections: data.sections.map(s => ({ ...s, items: s.items.slice() })) }
+      : { title: '', notes: [], sections: [], pages: 0 };
     const bad = [];
     try {
       for (let fi = 0; fi < ok.length; fi++) {
@@ -95,8 +174,9 @@
             merge(all, d);
           } else {
             $('progT').textContent = `${pre}Đang đọc ảnh`;
-            const img = await readImage(f);
-            merge(all, { sections: [{ name: 'HÌNH ẢNH', items: [{ type: 'pic', img, wide: true }] }] });
+            const img = await trimImage(await readImage(f));
+            const sec = all.sections.find(x => x.name === NEWSEC);
+            merge(all, { sections: [{ name: NEWSEC, items: [{ type: 'product', fromImg: ++uid, no: String(nextNo(sec)), name: nameFromFile(f.name, uid), vat: '', desc: '', pics: [img], variants: [{ label: '', price: '', status: 'Còn hàng' }] }] }] });
           }
         } catch (e) { console.error(e); bad.push(f.name); }
         $('progB').style.width = Math.round((fi + 1) / ok.length * 100) + '%';
@@ -106,16 +186,19 @@
       if (!all.title) all.title = 'BẢNG GIÁ';
       data = all; fileData = all;
       fillSections();
-      $('hName').value = fileName; $('hSum').textContent = ''; show('hSum', false);
-      $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
-      // dùng lại chữ anh đã gõ lần trước (lưu trên máy này)
-      try { const sv = JSON.parse(localStorage.getItem('bgd-text') || '{}'); for (const k in sv) if (sv[k] && $(k)) $(k).value = sv[k]; } catch (e) {}
+      if (!add) {
+        $('hName').value = fileName; $('hSum').textContent = ''; show('hSum', false);
+        $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
+        // dùng lại chữ anh đã gõ lần trước (lưu trên máy này)
+        try { const sv = JSON.parse(localStorage.getItem('bgd-text') || '{}'); for (const k in sv) if (sv[k] && $(k)) $(k).value = sv[k]; } catch (e) {}
+      }
       $('progT').textContent = 'Đang tạo bản PDF mới…';
       await rebuild();
-      show('prog', false); show('done', true);
+      show('prog', false); show('done', true); show('addBtn', true); renderImgEdit();
       if (bad.length) { $('saveMsg').textContent = 'Không đọc được: ' + bad.join(', ') + '. Các file còn lại đã ghép xong.'; $('saveMsg').classList.add('err'); }
     } catch (e) {
       console.error(e);
+      if (add) { show('prog', false); show('done', true); $('saveMsg').textContent = 'Không thêm được file này, bản cũ vẫn giữ nguyên.'; $('saveMsg').classList.add('err'); busy = false; return; }
       $('progT').textContent = 'Không đọc được file này';
       $('progS').textContent = e.message === 'empty' ? 'Không tìm thấy bảng giá trong file. File cần là bảng có cột tên, ảnh, giá.' : 'File có thể bị khoá mật khẩu hoặc bị lỗi. Hãy thử file khác.';
       $('progS').classList.add('err');
@@ -396,7 +479,7 @@
     const map = { oTitle: 'title', oSub: 'subtitle', oNote: 'note', oDate: 'date', oPhone: 'phone', oZalo: 'zalo', oContact: 'contact' };
     for (const k in map) if (o[map[k]] != null) $(k).value = o[map[k]];
     $('dropT').textContent = m.name; $('dropS').textContent = 'Mở từ lịch sử · bấm để chọn file khác';
-    show('work', true); show('prog', false); show('done', true);
+    show('work', true); show('prog', false); show('done', true); show('addBtn', true); renderImgEdit();
     fillSections(); $('hName').value = m.name; show('hSum', false);
     await rebuild();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -448,6 +531,8 @@
   $('zaloPdf').addEventListener('click', zaloPdf);
   $('share').addEventListener('click', makeLink);
   $('again').addEventListener('click', () => $('file').click());
+  $('addBtn').addEventListener('click', () => $('fileAdd').click());
+  $('fileAdd').addEventListener('change', e => { handle([...e.target.files], true); e.target.value = ''; });
   const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };
   ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(id => $(id).addEventListener('input', remember));
   ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'oWm', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
