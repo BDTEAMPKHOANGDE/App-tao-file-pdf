@@ -19,7 +19,7 @@
 
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const opts = () => ({
-    title: $('oTitle').value.trim(), subtitle: $('oSub').value.trim(), note: $('oNote').value.trim(), date: $('oDate').value.trim(),
+    title: $('oTitle').value.trim(), subtitle: $('oSub').value.trim(), note: $('oNote').value.trim(), phone: $('oPhone').value.trim(), zalo: $('oZalo').value.trim(), date: $('oDate').value.trim(),
     contact: $('oContact').value.trim(), newPage: $('oNew').checked,
     size: $('zA4').checked ? 'a4' : 'phone',
     q: $('fQ').value, status: (document.querySelector('input[name=fSt]:checked') || {}).value || 'all',
@@ -160,9 +160,9 @@
   $('save').addEventListener('click', save);
   $('share').addEventListener('click', makeLink);
   $('again').addEventListener('click', () => $('file').click());
-  const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };
-  ['oSub', 'oNote', 'oDate', 'oContact'].forEach(id => $(id).addEventListener('input', remember));
-  ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oNew', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
+  const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };
+  ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(id => $(id).addEventListener('input', remember));
+  ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
   $('fReset').addEventListener('click', () => {
     $('fQ').value = ''; $('fAll').checked = true;
     document.querySelectorAll('#fSec input').forEach(x => x.checked = true); changed();

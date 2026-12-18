@@ -93,7 +93,25 @@ window.QuoteBuilder = (() => {
     if (navRows.length > 1) { navSize = 6.8; navRows = layoutNav(navSize); }
     const navH = 6, navY = 6;
     const navBottom = navY + navRows.length * (navH + 1.6) - 1.6;
-    const top = navBottom + 8, bottom = H - 16;
+    const digits = t => (t || '').replace(/[^\d+]/g, '');
+    const tel = digits(opt.phone), zalo = digits(opt.zalo).replace(/^\+?84/, '0');
+    const hasCt = !!(tel || zalo);
+    const top = navBottom + 8, bottom = H - (hasCt ? 19 : 16);
+    // nút Gọi / Zalo, bấm được trong trình xem PDF
+    const ctButtons = (x, yy, size) => {
+      const items = [];
+      if (tel) items.push({ t: 'Gọi ' + opt.phone.trim(), url: 'tel:' + tel, bg: [21, 128, 61] });
+      if (zalo) items.push({ t: 'Zalo ' + opt.zalo.trim(), url: 'https://zalo.me/' + zalo, bg: [0, 104, 255] });
+      const h = size * PT + 3.4;
+      for (const it of items) {
+        f('B', size, C.white); const w = doc.getTextWidth(it.t) + 6;
+        doc.setFillColor(...it.bg); doc.roundedRect(x, yy, w, h, h / 2, h / 2, 'F');
+        doc.text(it.t, x + 3, yy + h / 2, { baseline: 'middle' });
+        doc.link(x, yy, w, h, { url: it.url });
+        x += w + 2.5;
+      }
+      return h;
+    };
     const pageSec = {};
     const runHeader = () => {
       pageSec[doc.getCurrentPageInfo().pageNumber] = secName;
@@ -111,7 +129,7 @@ window.QuoteBuilder = (() => {
     const info = [opt.date ? 'Áp dụng từ ' + opt.date : '', nProducts + ' sản phẩm', sections.length + ' nhóm hàng'].filter(Boolean).join('  ·  ');
     f('R', 9); const nl = opt.note ? doc.splitTextToSize(opt.note, CW) : [];
     f('S', 9.5); const cl = opt.contact ? doc.splitTextToSize(opt.contact, CW) : [];
-    const bandH = cy + sl.length * lh(11) + (nl.length ? nl.length * lh(9) + 1 : 0) + 6 + cl.length * lh(9.5) + 8;
+    const bandH = cy + sl.length * lh(11) + (nl.length ? nl.length * lh(9) + 1 : 0) + 6 + cl.length * lh(9.5) + 8 + (hasCt ? 11 : 0);
     doc.setFillColor(...C.ink); doc.rect(0, 0, W, bandH, 'F');
     doc.setFillColor(...C.yellow); doc.rect(M, 16, 14, 2.2, 'F');
     f('B', ts, C.white); doc.text(tl, M, 30, { lineHeightFactor: 1.15 });
@@ -119,6 +137,7 @@ window.QuoteBuilder = (() => {
     if (nl.length) { f('R', 9, [235, 225, 150]); doc.text(nl, M, cy - 0.5, { lineHeightFactor: 1.32 }); cy += nl.length * lh(9) + 1; }
     f('R', 9.5, [210, 210, 210]); doc.text(info, M, cy + 2);
     if (cl.length) { f('S', 9.5, C.white); doc.text(cl, M, cy + 8, { lineHeightFactor: 1.32 }); }
+    if (hasCt) ctButtons(M, bandH - 11, 10);
 
     // Mục lục (điền số trang sau)
     f('B', 15, C.ink); doc.text('Mục lục', M, bandH + 14);
@@ -300,9 +319,15 @@ window.QuoteBuilder = (() => {
           x += it.w + 1.6;
         }
       });
-      doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.line(M, H - 11.5, W - M, H - 11.5);
-      f('R', 7.5, C.soft); doc.text(foot, M, H - 7, { maxWidth: CW - 30 });
-      f('S', 7.5, C.muted); doc.text('Trang ' + i + ' / ' + n, W - M, H - 7, { align: 'right' });
+      if (hasCt) {
+        doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.line(M, H - 14.5, W - M, H - 14.5);
+        ctButtons(M, H - 11.8, 8.5);
+        f('S', 7.5, C.muted); doc.text(i + ' / ' + n, W - M, H - 8.2, { align: 'right', baseline: 'middle' });
+      } else {
+        doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.line(M, H - 11.5, W - M, H - 11.5);
+        f('R', 7.5, C.soft); doc.text(foot, M, H - 7, { maxWidth: CW - 30 });
+        f('S', 7.5, C.muted); doc.text('Trang ' + i + ' / ' + n, W - M, H - 7, { align: 'right' });
+      }
     }
     doc.setProperties({ title, creator: 'Sắp xếp bảng giá' });
     return { blob: doc.output('blob'), pages: n, products: nProducts, sections: sections.length };
