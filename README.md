@@ -23,7 +23,7 @@ Gửi Zalo và tải file cần mở app bằng **Safari** hoặc trình duyệt
 
 Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
-Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng file thông minh**, bấm vào là tới trang hướng dẫn khách cách dùng file: mục lục, thanh thư mục, tìm sản phẩm, nhãn màu, nút Gọi và Zalo. File hướng dẫn riêng để gửi kèm: [`vi-du/huong-dan-su-dung-file.pdf`](vi-du/huong-dan-su-dung-file.pdf).
+Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng file thông minh**, bấm vào là tới trang hướng dẫn khách cách dùng file: mục lục, thanh thư mục, nhãn màu, nút Gọi và Zalo. File hướng dẫn riêng để gửi kèm: [`vi-du/huong-dan-su-dung-file.pdf`](vi-du/huong-dan-su-dung-file.pdf).
 
 ## Lịch sử và cập nhật giá
 
