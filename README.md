@@ -15,8 +15,10 @@ File PDF được xử lý ngay trên máy của bạn, không gửi lên máy c
    - **Điện thoại (chữ to)**: để gửi khách xem trên Zalo, Messenger.
    - **A4 (để in)**.
 5. Nếu cần, **Lọc trước khi tải**: tìm theo tên, chọn Còn hàng / Hết hàng, chọn nhóm hàng. Chỉ sản phẩm khớp bộ lọc mới có trong file.
-6. Nếu cần, mở **Sửa tiêu đề, ngày, liên hệ** để đổi chữ trên bìa và chân trang.
-7. Xem trước ở cột bên cạnh, rồi bấm **Tải PDF đẹp về máy**.
+6. Nếu cần, mở **Sửa tiêu đề, ngày, liên hệ** để đổi chữ trên bìa và chân trang, thêm dòng chữ nhỏ dưới dòng giới thiệu, và nhập số điện thoại, Zalo. App tự nhớ những gì đã gõ.
+7. Xem trước ở cột bên cạnh, rồi bấm **Tải PDF đẹp về máy**. Trên iPhone có thể bấm **Mở PDF để chia sẻ** để gửi qua Zalo.
+
+Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
 ## Ví dụ
 
@@ -24,9 +26,9 @@ Thư mục [`vi-du/`](vi-du/):
 
 - `bang-gia-mau.pdf`: bảng giá đã sắp xếp đầy đủ.
 - `vi-du-loc-sac-du-phong.pdf`: bản đã lọc chỉ còn sạc dự phòng còn hàng.
-- `anh/`: ảnh chụp màn hình app và trang PDF.
+- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo).
 
-![Chọn khổ giấy](vi-du/anh/1-app-chon-kho-giay.png)
+![Trang PDF có nút gọi điện và Zalo](vi-du/anh/trang-co-nut-goi-zalo.png)
 
 ## Các file trong kho
 
