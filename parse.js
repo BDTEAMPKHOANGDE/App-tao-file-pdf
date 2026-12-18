@@ -1,6 +1,6 @@
 // Đọc file PDF bảng giá (dạng bảng xuất từ Excel) và tách thành nhóm hàng, sản phẩm, ảnh.
 window.QuoteParser = (() => {
-  let S = 3; // độ phân giải khi cắt ảnh (3 = 216 dpi); trang khổ lớn (A1…) dùng thấp hơn để điện thoại không hết bộ nhớ
+  let S = 4; // độ phân giải khi cắt ảnh (4 = 288 dpi); trang khổ lớn (A1…) dùng thấp hơn để điện thoại không hết bộ nhớ
   const nfc = s => (s || '').normalize('NFC');
   const clean = s => nfc(s).replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').replace(/\s+([,.:;])/g, '$1').trim();
   const mul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
@@ -104,6 +104,21 @@ window.QuoteParser = (() => {
   }
   const textOf = items => clean(joinLines(items).join(' '));
 
+  // Làm nét ảnh (unsharp mask nhẹ): ảnh gốc trong file bảng giá thường nhỏ, cắt ra bị mờ
+  function sharpen(ctx, w, h, amt = 0.7) {
+    if (w < 3 || h < 3) return;
+    const id = ctx.getImageData(0, 0, w, h), d = id.data, src = new Uint8ClampedArray(d);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const j = i + c;
+        const blur = (src[j - 4] + src[j + 4] + src[j - w * 4] + src[j + w * 4] + src[j]) / 5;
+        d[j] = src[j] + amt * (src[j] - blur);
+      }
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+
   // Cắt một vùng ảnh từ trang đã vẽ, bỏ khoảng trắng thừa
   function crop(cv, r, opts = {}) {
     const x0 = Math.max(0, Math.floor(r.x0 * S)), y0 = Math.max(0, Math.floor(r.y0 * S));
@@ -123,14 +138,15 @@ window.QuoteParser = (() => {
       bx0 = Math.max(0, bx0 - 3); by0 = Math.max(0, by0 - 3); bx1 = Math.min(w, bx1 + 4); by1 = Math.min(h, by1 + 4);
     }
     const cw = bx1 - bx0, ch = by1 - by0;
-    const max = opts.max || 720, k = Math.min(1, max / Math.max(cw, ch));
+    const max = opts.max || 1000, k = Math.min(1, max / Math.max(cw, ch));
     const o = document.createElement('canvas');
     o.width = Math.round(cw * k); o.height = Math.round(ch * k);
     const oc = o.getContext('2d');
     oc.fillStyle = '#fff'; oc.fillRect(0, 0, o.width, o.height);
     oc.imageSmoothingQuality = 'high';
     oc.drawImage(cv, x0 + bx0, y0 + by0, cw, ch, 0, 0, o.width, o.height);
-    const url = o.toDataURL('image/jpeg', 0.9);
+    sharpen(oc, o.width, o.height);
+    const url = o.toDataURL('image/jpeg', 0.93);
     o.width = o.height = 0;
     return { url, w: Math.round(cw * k), h: Math.round(ch * k) };
   }
@@ -285,7 +301,7 @@ window.QuoteParser = (() => {
         texts.push({ s: nfc(it.str), x: m[4], x1: m[4] + it.width * Math.hypot(vt[0], vt[1]), yb: m[5], fs, cy: m[5] - fs * 0.35 });
       }
       // vẽ trang để cắt ảnh
-      S = Math.min(3, Math.sqrt(14e6 / (vp1.width * vp1.height)));
+      S = Math.min(4, Math.sqrt(14e6 / (vp1.width * vp1.height)));
       const vp = page.getViewport({ scale: S });
       const cv = document.createElement('canvas');
       cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);

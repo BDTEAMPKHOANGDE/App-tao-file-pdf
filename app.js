@@ -241,7 +241,7 @@
     x.globalAlpha = 0.25; x.font = '600 ' + fs + 'px "Be Vietnam Pro", system-ui, sans-serif';
     x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillStyle = '#111111';
     x.fillText('© Phụ kiện Hoàng Đế', W - fs * 0.6, H - fs * 0.45);
-    return c.toDataURL('image/jpeg', 0.9);
+    return c.toDataURL('image/jpeg', 0.93);
   }
   async function markAll(d) {
     if (!window.BRAND_LOGO) return null;
@@ -287,7 +287,7 @@
     async function draw(c) {
       if (pvDoc !== doc) return;
       const page = await doc.getPage(+c.dataset.p);
-      const w = Math.min(640, box.clientWidth || 640) * Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.min(640, box.clientWidth || 640) * Math.min(3, window.devicePixelRatio || 1);
       const vp = page.getViewport({ scale: w / page.getViewport({ scale: 1 }).width });
       c.width = Math.round(vp.width); c.height = Math.round(vp.height);
       await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
