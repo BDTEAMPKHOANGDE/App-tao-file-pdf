@@ -109,12 +109,14 @@ window.QuoteBuilder = (() => {
     let cy = 30 + (tl.length - 1) * ts * PT * 1.15 + 9;
     f('S', 11); const sl = sub ? doc.splitTextToSize(sub, CW) : [];
     const info = [opt.date ? 'Áp dụng từ ' + opt.date : '', nProducts + ' sản phẩm', sections.length + ' nhóm hàng'].filter(Boolean).join('  ·  ');
+    f('R', 9); const nl = opt.note ? doc.splitTextToSize(opt.note, CW) : [];
     f('S', 9.5); const cl = opt.contact ? doc.splitTextToSize(opt.contact, CW) : [];
-    const bandH = cy + sl.length * lh(11) + 6 + cl.length * lh(9.5) + 8;
+    const bandH = cy + sl.length * lh(11) + (nl.length ? nl.length * lh(9) + 1 : 0) + 6 + cl.length * lh(9.5) + 8;
     doc.setFillColor(...C.ink); doc.rect(0, 0, W, bandH, 'F');
     doc.setFillColor(...C.yellow); doc.rect(M, 16, 14, 2.2, 'F');
     f('B', ts, C.white); doc.text(tl, M, 30, { lineHeightFactor: 1.15 });
     if (sl.length) { f('S', 11, C.yellow); doc.text(sl, M, cy, { lineHeightFactor: 1.32 }); cy += sl.length * lh(11) + 2; }
+    if (nl.length) { f('R', 9, [235, 225, 150]); doc.text(nl, M, cy - 0.5, { lineHeightFactor: 1.32 }); cy += nl.length * lh(9) + 1; }
     f('R', 9.5, [210, 210, 210]); doc.text(info, M, cy + 2);
     if (cl.length) { f('S', 9.5, C.white); doc.text(cl, M, cy + 8, { lineHeightFactor: 1.32 }); }
 
