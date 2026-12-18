@@ -2,7 +2,20 @@
   const $ = id => document.getElementById(id);
   let data = null, out = null, fileName = 'bang-gia', dl = null, timer = null, busy = false;
   if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  try { window.claude?.use?.('downloads').then(d => { dl = d; }).catch(() => {}); } catch (e) {}
+  // Lấy quyền lưu file của Claude. window.claude có thể xuất hiện muộn, nên thử lại vài lần.
+  let dlP = null;
+  const getDl = () => {
+    if (dl) return Promise.resolve(dl);
+    if (!dlP) dlP = (async () => {
+      for (let i = 0; i < 40 && !window.claude?.use; i++) await new Promise(r => setTimeout(r, 250));
+      if (!window.claude?.use) return null;
+      try { dl = await window.claude.use('downloads'); } catch (e) { dl = null; }
+      if (!dl) dlP = null; // cho phép thử lại lần sau
+      return dl;
+    })();
+    return dlP;
+  };
+  getDl();
 
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const opts = () => ({
@@ -94,14 +107,20 @@
     if (!out) return;
     const o = opts(); const name = fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf';
     $('saveMsg').classList.remove('err');
-    if (dl) {
-      try { await dl.save({ filename: name, data: out.blob }); $('saveMsg').textContent = 'Đã lưu file.'; }
+    $('saveMsg').textContent = 'Đang mở hộp lưu file…';
+    const d = dl || await Promise.race([getDl(), new Promise(r => setTimeout(() => r(null), 8000))]);
+    if (d) {
+      try { await d.save({ filename: name, data: out.blob }); $('saveMsg').textContent = 'Xong. Trên iPhone, chọn "Lưu vào Tệp" hoặc gửi qua Zalo trong bảng chia sẻ.'; }
       catch (e) {
         if (e && e.code === 'declined') $('saveMsg').textContent = 'Bạn đã huỷ lưu file.';
         else if (e && e.code === 'rate_limited') $('saveMsg').textContent = 'Đang có một hộp lưu file mở, thử lại sau giây lát.';
         else { $('saveMsg').textContent = 'Không lưu được ở đây. Hãy mở trang này trên trình duyệt hoặc máy tính.'; $('saveMsg').classList.add('err'); }
       }
       return;
+    }
+    if (window.claude) { // trong app Claude: không dùng cách tải thường (iPhone sẽ báo lỗi)
+      $('saveMsg').textContent = 'Chưa mở được hộp lưu file. Hãy đóng trang này, mở lại rồi bấm Tải lần nữa.';
+      $('saveMsg').classList.add('err'); return;
     }
     try {
       const a = document.createElement('a'); a.href = URL.createObjectURL(out.blob); a.download = name;
