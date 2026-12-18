@@ -20,7 +20,7 @@
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const opts = () => ({
     title: $('oTitle').value.trim(), subtitle: $('oSub').value.trim(), note: $('oNote').value.trim(), phone: $('oPhone').value.trim(), zalo: $('oZalo').value.trim(), date: $('oDate').value.trim(),
-    contact: $('oContact').value.trim(), newPage: $('oNew').checked,
+    contact: $('oContact').value.trim(), newPage: $('oNew').checked, wm: $('oWm').checked,
     size: $('zA4').checked ? 'a4' : 'phone',
     q: $('fQ').value, status: (document.querySelector('input[name=fSt]:checked') || {}).value || 'all',
     only: (() => { const b = [...document.querySelectorAll('#fSec input')]; return b.every(x => x.checked) ? null : b.filter(x => x.checked).map(x => x.value); })()
@@ -124,9 +124,50 @@
     busy = false;
   }
 
+  // ---- Hình chìm logo: gắn thẳng vào điểm ảnh của từng ảnh sản phẩm ----
+  const WM = new Map(); let wmLogo = null, wmWhite = null;
+  const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  async function markOne(url) {
+    const im = await loadImg(url);
+    const c = document.createElement('canvas'), W = c.width = im.naturalWidth, H = c.height = im.naturalHeight, x = c.getContext('2d');
+    x.drawImage(im, 0, 0);
+    const r = BRAND_LOGO.ratio;
+    // logo giữa ảnh; ảnh dài ngang thì lặp lại cách đều để cắt chỗ nào cũng dính logo
+    let lw = Math.min(W * 0.42, H * 0.62 / r); const lh = lw * r;
+    const n = Math.max(1, Math.round(W / (lw * 2.4)));
+    // nổi nhẹ kiểu dập chìm: lớp sáng lệch xuống, lớp tối lên trên, thấy được trên cả nền trắng lẫn nền đen
+    const d = Math.max(1, Math.round(lw / 160));
+    for (let k = 0; k < n; k++) {
+      const lx = (W / n) * (k + 0.5) - lw / 2, ly = (H - lh) / 2;
+      x.globalAlpha = 0.16; x.drawImage(wmWhite, lx + d, ly + d, lw, lh);
+      x.globalAlpha = 0.11; x.drawImage(wmLogo, lx, ly, lw, lh);
+    }
+    // chữ nhỏ ở góc dưới
+    const fs = Math.max(10, Math.round(Math.min(W, H) * 0.045));
+    x.globalAlpha = 0.38; x.font = '600 ' + fs + 'px "Be Vietnam Pro", system-ui, sans-serif';
+    x.textAlign = 'right'; x.textBaseline = 'bottom'; x.fillStyle = '#ffffff';
+    x.fillText('© Phụ kiện Hoàng Đế', W - fs * 0.6 + 1, H - fs * 0.45 + 1);
+    x.fillStyle = '#111111'; x.fillText('© Phụ kiện Hoàng Đế', W - fs * 0.6, H - fs * 0.45);
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+  async function markAll(d) {
+    if (!window.BRAND_LOGO) return null;
+    try {
+      if (!wmLogo) {
+        wmLogo = await loadImg(BRAND_LOGO.mono);
+        wmWhite = document.createElement('canvas'); wmWhite.width = wmLogo.naturalWidth; wmWhite.height = wmLogo.naturalHeight;
+        const g = wmWhite.getContext('2d'); g.drawImage(wmLogo, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, wmWhite.width, wmWhite.height);
+      }
+      for (const s of d.sections) for (const it of s.items) for (const im of [...(it.pics || []), it.img].filter(Boolean))
+        if (im.url && !WM.has(im.url)) WM.set(im.url, await markOne(im.url));
+      return WM;
+    } catch (e) { return null; }
+  }
+
   async function rebuild() {
     const o = opts();
-    out = QuoteBuilder.build(data, o);
+    const wm = o.wm ? await markAll(data) : null;
+    out = QuoteBuilder.build(data, { ...o, wm });
     const nf = !out.products && !out.sections;
     $('save').disabled = nf;
     if (nf) { $('sP').textContent = 0; $('sS').textContent = 0; $('sG').textContent = 0; $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Không có sản phẩm nào khớp bộ lọc.'; $('pvH').textContent = 'Xem trước'; return; }
@@ -413,7 +454,7 @@
   $('again').addEventListener('click', () => $('file').click());
   const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };
   ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(id => $(id).addEventListener('input', remember));
-  ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
+  ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'oWm', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
   $('fReset').addEventListener('click', () => {
     $('fQ').value = ''; $('fAll').checked = true;
     document.querySelectorAll('#fSec input').forEach(x => x.checked = true); changed();

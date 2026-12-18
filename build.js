@@ -31,6 +31,9 @@ window.QuoteBuilder = (() => {
     doc.addFileToVFS('b.ttf', BVP.Bold); doc.addFont('b.ttf', 'B', 'normal');
     const f = (w, size, col) => { doc.setFont(w, 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || C.ink)); };
     const lh = size => size * PT * 1.32;
+    // ảnh đã gắn hình chìm logo (app.js chuẩn bị sẵn), không có thì dùng ảnh gốc
+    const U = u => (opt.wm && opt.wm.get(u)) || u;
+    const logo = opt.wm && window.BRAND_LOGO;
     const title = opt.title || data.title || 'Bảng giá';
     const sub = opt.subtitle ?? (data.notes[0] || '');
     const foot = [opt.contact, sub].filter(Boolean)[0] || title;
@@ -209,7 +212,7 @@ window.QuoteBuilder = (() => {
     // ---- Trang bìa ----
     const ts = phone ? 19 : 24;
     f('B', ts, C.white);
-    const tl = doc.splitTextToSize(title, CW);
+    const tl = doc.splitTextToSize(title, logo ? CW - (phone ? 19 : 24) : CW);
     let cy = 30 + (tl.length - 1) * ts * PT * 1.15 + 9;
     f('S', 11); const sl = sub ? doc.splitTextToSize(sub, CW) : [];
     const nPics = sections.reduce((n, s) => n + (s.name === 'HÌNH ẢNH' ? s.items.length : 0), 0);
@@ -229,6 +232,7 @@ window.QuoteBuilder = (() => {
     if (chl.length) { f('S', 9, C.yellow); doc.text(chl, M, cy + 8, { lineHeightFactor: 1.32 }); cy += chl.length * lh(9) + 2; }
     if (cl.length) { f('S', 9.5, C.white); doc.text(cl, M, cy + 8, { lineHeightFactor: 1.32 }); }
     if (hasCt) ctButtons(M, bandH - 11, 10);
+    if (logo) { const lw = phone ? 15 : 20; doc.addImage(logo.gold, 'PNG', W - M - lw, 7, lw, lw * logo.ratio, 'logoGold', 'SLOW'); }
 
     // Mục lục (điền số trang sau)
     f('B', 15, C.ink); doc.text('Mục lục', M, bandH + 14);
@@ -279,7 +283,7 @@ window.QuoteBuilder = (() => {
       ensure(h + 4);
       row.forEach((p, i) => {
         const r = Math.min(bw / p.img.w, h / p.img.h), w = p.img.w * r, hh = p.img.h * r;
-        doc.addImage(p.img.url, 'JPEG', M + i * (bw + gap) + (bw - w) / 2, y + (h - hh) / 2, w, hh, undefined, 'FAST');
+        doc.addImage(U(p.img.url), 'JPEG', M + i * (bw + gap) + (bw - w) / 2, y + (h - hh) / 2, w, hh, undefined, 'FAST');
       });
       y += h + 4;
     }
@@ -289,7 +293,7 @@ window.QuoteBuilder = (() => {
       const maxH = bottom - top - 4;
       if (h > maxH) { h = maxH; w = h * it.img.w / it.img.h; }
       ensure(h + 4);
-      doc.addImage(it.img.url, 'JPEG', M + (CW - w) / 2, y, w, h, undefined, 'FAST');
+      doc.addImage(U(it.img.url), 'JPEG', M + (CW - w) / 2, y, w, h, undefined, 'FAST');
       y += h + 5;
     }
 
@@ -347,7 +351,7 @@ window.QuoteBuilder = (() => {
         doc.setDrawColor(...C.line); doc.roundedRect(bx, by, box, bh, 1.5, 1.5, 'S');
         const r = Math.min((box - 2.4) / im.w, (bh - 2.4) / im.h);
         const w = im.w * r, h = im.h * r;
-        doc.addImage(im.url, 'JPEG', bx + (box - w) / 2, by + (bh - h) / 2, w, h, undefined, 'FAST');
+        doc.addImage(U(im.url), 'JPEG', bx + (box - w) / 2, by + (bh - h) / 2, w, h, undefined, 'FAST');
       });
       // số thứ tự
       const nb = String(p.no);
@@ -429,6 +433,13 @@ window.QuoteBuilder = (() => {
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) {
       doc.setPage(i);
+      if (logo && i > 1) {
+        // hình chìm lớn rất mờ giữa trang
+        const lw = CW * 0.72, lh2 = lw * logo.ratio;
+        doc.saveGraphicsState(); doc.setGState(new doc.GState({ opacity: 0.045 }));
+        doc.addImage(logo.mono, 'PNG', (W - lw) / 2, (H - lh2) / 2, lw, lh2, 'logoMono', 'SLOW');
+        doc.restoreGraphicsState();
+      }
       if (i > 1) navRows.forEach((row, r) => {
         let x = M; const ry = navY + r * (navH + 1.6);
         for (const it of row) {
