@@ -23,6 +23,8 @@ Gửi Zalo và tải file cần mở app bằng **Safari** hoặc trình duyệt
 
 Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
+Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng file thông minh**, bấm vào là tới trang hướng dẫn khách cách dùng file: mục lục, thanh thư mục, tìm sản phẩm, nhãn màu, nút Gọi và Zalo. File hướng dẫn riêng để gửi kèm: [`vi-du/huong-dan-su-dung-file.pdf`](vi-du/huong-dan-su-dung-file.pdf).
+
 ## Lịch sử và cập nhật giá
 
 - Sau khi tạo xong, bấm **Lưu vào lịch sử**: đặt tên, chọn thư mục (hoặc **+ Tạo thư mục mới…**), bấm Lưu.
@@ -40,7 +42,7 @@ Thư mục [`vi-du/`](vi-du/):
 
 - `bang-gia-mau.pdf`: bảng giá đã sắp xếp đầy đủ.
 - `vi-du-loc-sac-du-phong.pdf`: bản đã lọc chỉ còn sạc dự phòng còn hàng.
-- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá).
+- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá; bản 15 có trang hướng dẫn).
 
 ![Trang PDF có nút gọi điện và Zalo](vi-du/anh/trang-co-nut-goi-zalo.png)
 

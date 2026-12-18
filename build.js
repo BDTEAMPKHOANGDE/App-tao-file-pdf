@@ -120,6 +120,97 @@ window.QuoteBuilder = (() => {
     const newPage = () => { doc.addPage(); runHeader(); y = top; };
     const ensure = h => { if (y + h > bottom) newPage(); };
 
+    // ---- Trang "Hướng dẫn sử dụng file thông minh" ----
+    const GUIDE = 'Hướng dẫn sử dụng file thông minh';
+    const drawGuide = (withHead) => {
+      const ix = M + 11, iw = CW - 11;
+      if (withHead) {
+        ensure(24);
+        doc.setFillColor(...C.yellow); doc.roundedRect(M, y, CW, 13, 2.5, 2.5, 'F');
+        f('B', phone ? 12.5 : 14, C.ink); doc.text(GUIDE.toUpperCase(), M + 5, y + 6.5, { baseline: 'middle', maxWidth: CW - 8 });
+        y += 19;
+      }
+      const chip = (x, yy, t, on) => {
+        f(on ? 'B' : 'S', 7.5, on ? C.ink : C.muted); const w = doc.getTextWidth(t) + 5;
+        doc.setFillColor(...(on ? C.yellow : C.concrete)); doc.roundedRect(x, yy, w, 6, 1.6, 1.6, 'F');
+        doc.text(t, x + 2.5, yy + 3, { baseline: 'middle' }); return w;
+      };
+      const btn = (x, yy, t, bg, url) => {
+        f('B', 8.5, C.white); const w = doc.getTextWidth(t) + 6, h = 8.5 * PT + 3.4;
+        doc.setFillColor(...bg); doc.roundedRect(x, yy, w, h, h / 2, h / 2, 'F');
+        doc.text(t, x + 3, yy + h / 2, { baseline: 'middle' }); if (url) doc.link(x, yy, w, h, { url }); return w;
+      };
+      const pills = (yy, list) => {
+        let x = ix, row = yy, h = 0;
+        for (const [t, fg, bg] of list) { f('S', 7.5); const w = doc.getTextWidth(t) + 4; if (x + w > ix + iw) { x = ix; row += h + 2; } h = pill(x, row, t, fg, bg).h; x += w + 2; }
+        return row + h - yy;
+      };
+      const steps = [
+        { t: 'Mở mục lục', d: 'Trang đầu có mục lục. Bấm vào tên nhóm hàng để nhảy thẳng tới trang đó.', h: 8, ill: yy => {
+          doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.roundedRect(ix, yy, iw, 8, 1.5, 1.5, 'S');
+          doc.setFillColor(...C.yellow); doc.roundedRect(ix + 2, yy + 1.25, 5.5, 5.5, 1.2, 1.2, 'F');
+          f('B', 8, C.ink); doc.text('1', ix + 4.75, yy + 4, { align: 'center', baseline: 'middle' });
+          f('S', 8.5, C.ink); doc.text(short(sections[0] ? sections[0].name : 'SẠC DỰ PHÒNG'), ix + 10.5, yy + 4, { baseline: 'middle' });
+          f('B', 8.5, C.ink); doc.text('Tr. 2', ix + iw - 2.5, yy + 4, { baseline: 'middle', align: 'right' });
+          doc.link(ix, yy, iw, 8, { pageNumber: 1 });
+        } },
+        { t: 'Thanh thư mục ở đầu mỗi trang', d: 'Bấm tên nhóm để chuyển nhóm hàng. Nhóm đang xem được tô vàng. Bấm "Mục lục" để về trang đầu.', h: 6, ill: yy => {
+          let x = ix; x += chip(x, yy, 'Mục lục') + 1.6;
+          const names = sections.length ? sections.slice(0, 3).map(s => short(s.name)) : ['SẠC DỰ PHÒNG', 'CÁP SẠC', 'BỘ SẠC'];
+          names.forEach((t, k) => { f('S', 7.5); if (x + doc.getTextWidth(t) + 5 <= ix + iw) x += chip(x, yy, t, k === 0) + 1.6; });
+        } },
+        { t: 'Tìm nhanh sản phẩm', d: 'Bấm biểu tượng kính lúp (hoặc nút Tìm) của trình xem PDF, gõ tên hoặc mã máy. Ví dụ: WK 121.', h: 8, ill: yy => {
+          doc.setDrawColor(...C.line); doc.setLineWidth(0.4); doc.roundedRect(ix, yy, Math.min(iw, 70), 8, 4, 4, 'S');
+          doc.setDrawColor(...C.muted); doc.setLineWidth(0.5); doc.circle(ix + 5, yy + 3.7, 1.7, 'S'); doc.line(ix + 6.2, yy + 4.9, ix + 7.4, yy + 6.1);
+          f('S', 9, C.ink); doc.text('WK 121', ix + 10, yy + 4.1, { baseline: 'middle' });
+        } },
+        { t: 'Đọc nhãn màu', d: 'Xanh là còn hàng, vàng là còn ít, đỏ là hết hàng. Nhãn Hàng mới, Tăng giá, Giảm giá cho biết thay đổi so với đợt trước.',
+          list: [['Còn hàng', C.green, C.greenBg], ['Còn ít', C.amber, C.amberBg], ['Hết hàng', C.red, C.redBg], ['Giá đã gồm VAT', C.muted, C.concrete], ['Giá chưa gồm VAT', C.amber, C.amberBg],
+            ['Hàng mới', C.ink, C.yellow], ['Tăng giá', C.white, [200, 30, 30]], ['Giảm giá', C.white, C.green]] },
+        { t: 'Gọi hoặc nhắn Zalo để đặt hàng', d: 'Bấm nút xanh lá để gọi ngay, nút xanh dương để mở Zalo nhắn tin. Nút có ở cuối mỗi trang.', h: 8.5 * PT + 3.4, ill: yy => {
+          let x = ix;
+          x += btn(x, yy, tel ? 'Gọi ' + opt.phone.trim() : 'Gọi điện', [21, 128, 61], tel ? 'tel:' + tel : '') + 2.5;
+          btn(x, yy, zalo ? 'Zalo ' + opt.zalo.trim() : 'Zalo', [0, 104, 255], zalo ? 'https://zalo.me/' + zalo : '');
+        } },
+        { t: 'Nếu bấm không được', d: 'Lưu file vào Tệp (iPhone) hoặc mở bằng trình đọc PDF (Android) rồi bấm lại. Chụm hai ngón để phóng to.' }
+      ];
+      steps.forEach((st, k) => {
+        f('B', 11.5); const tl = doc.splitTextToSize(st.t, iw);
+        f('R', 9.5); const dl = doc.splitTextToSize(st.d, iw);
+        const listH = st.list ? 16 : 0;
+        const need = tl.length * lh(11.5) + dl.length * lh(9.5) + (st.h ? st.h + 2 : 0) + listH + 3;
+        ensure(need);
+        doc.setFillColor(...C.ink); doc.circle(M + 3.8, y + 1.2, 3.8, 'F');
+        f('B', 9, C.yellow); doc.text(String(k + 1), M + 3.8, y + 1.3, { align: 'center', baseline: 'middle' });
+        f('B', 11.5, C.ink); doc.text(tl, ix, y + 2.6, { lineHeightFactor: 1.32 }); let yy = y + 2.6 + tl.length * lh(11.5) - 0.6;
+        f('R', 9.5, C.muted); doc.text(dl, ix, yy + 1, { lineHeightFactor: 1.32 }); yy += dl.length * lh(9.5) + 1.5;
+        if (st.ill) { st.ill(yy); yy += st.h + 2; }
+        if (st.list) { yy += pills(yy, st.list) + 2; }
+        y = yy + 2;
+        if (k < steps.length - 1) { doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(ix, y - 1, W - M, y - 1); y += 3.5; }
+      });
+    };
+    let guidePage = 0;
+    if (opt.guideOnly) {
+      // file hướng dẫn riêng: một dải tiêu đề rồi các bước
+      doc.setFillColor(...C.ink); doc.rect(0, 0, W, 40, 'F');
+      doc.setFillColor(...C.yellow); doc.rect(M, 9, 14, 2, 'F');
+      f('B', phone ? 17 : 22, C.white); const gl = doc.splitTextToSize('HƯỚNG DẪN SỬ DỤNG FILE BẢNG GIÁ THÔNG MINH', CW);
+      doc.text(gl, M, 20, { lineHeightFactor: 1.15 });
+      f('S', 9.5, C.yellow); doc.text(opt.subtitle || 'Xem nhanh trong 1 phút', M, 20 + gl.length * (phone ? 17 : 22) * PT * 1.15 + 1.5);
+      y = 48; pageSec[1] = '';
+      drawGuide(false);
+      const n = doc.getNumberOfPages();
+      for (let i = 1; i <= n; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.line(M, H - 11.5, W - M, H - 11.5);
+        f('R', 7.5, C.soft); doc.text(opt.contact || title, M, H - 7, { maxWidth: CW - 30 });
+        f('S', 7.5, C.muted); doc.text('Trang ' + i + ' / ' + n, W - M, H - 7, { align: 'right' });
+      }
+      doc.setProperties({ title: 'Hướng dẫn sử dụng file bảng giá', creator: 'Sắp xếp bảng giá' });
+      return { blob: doc.output('blob'), pages: n, products: 0, sections: 0 };
+    }
+
     // ---- Trang bìa ----
     const ts = phone ? 19 : 24;
     f('B', ts, C.white);
@@ -300,6 +391,8 @@ window.QuoteBuilder = (() => {
       y = y0 + ch + 4;
     }
 
+    secName = ''; newPage(); guidePage = doc.getCurrentPageInfo().pageNumber; drawGuide(true);
+
     // ---- Mục lục: điền số trang + liên kết ----
     doc.setPage(1);
     tocRows.forEach(({ s, y: ry }, i) => {
@@ -315,8 +408,22 @@ window.QuoteBuilder = (() => {
       doc.link(M, ry - 6, CW, tocH, { pageNumber: pages[i] });
       try { doc.outline.add(null, s.name, { pageNumber: pages[i] }); } catch (e) {}
     });
+    // mục cuối: hướng dẫn sử dụng file
+    {
+      const ry = tocY + sections.length * tocH, i = sections.length;
+      if (ry <= bottom - 6) {
+        doc.setFillColor(...C.ink); doc.roundedRect(M, ry - 4.6, 8, 8, 1.5, 1.5, 'F');
+        f('B', 9.5, C.yellow); doc.text(String(i + 1), M + 4, ry - 0.6, { align: 'center', baseline: 'middle' });
+        let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(GUIDE) > CW - (phone ? 30 : 62)) f('S', --ts2);
+        f('S', ts2, C.ink); doc.text(GUIDE, M + 12, ry, { baseline: 'middle' });
+        f('B', 11.5, C.ink); doc.text('Tr. ' + guidePage, W - M, ry, { baseline: 'middle', align: 'right' });
+        doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6, W - M, ry + 5.6);
+        doc.link(M, ry - 6, CW, tocH, { pageNumber: guidePage });
+      }
+      try { doc.outline.add(null, GUIDE, { pageNumber: guidePage }); } catch (e) {}
+    }
     // chú thích
-    const ly = Math.min(tocY + sections.length * tocH + 6, bottom - 10);
+    const ly = Math.min(tocY + (sections.length + 1) * tocH + 6, bottom - 10);
     f('R', 8.5, C.soft); doc.text('Ký hiệu:', M, ly + 2.6);
     let lx = M + 16, lyy = ly;
     [['Còn hàng', C.green, C.greenBg], ['Hết hàng', C.red, C.redBg], ['Giá đã gồm VAT', C.muted, C.concrete], ['Giá chưa gồm VAT', C.amber, C.amberBg]]
