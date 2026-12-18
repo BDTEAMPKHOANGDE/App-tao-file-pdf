@@ -23,6 +23,8 @@ Gửi Zalo và tải file cần mở app bằng **Safari** hoặc trình duyệt
 
 Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
+**Hình chìm chống lấy ảnh** (bật sẵn, tắt ở ô "Hình chìm logo…"): logo sư tử Phụ kiện Hoàng Đế được gắn mờ thẳng vào từng ảnh sản phẩm, kèm dòng chữ nhỏ "© Phụ kiện Hoàng Đế" ở góc ảnh; mỗi trang có thêm logo rất mờ ở giữa; bìa có logo vàng. Ai cắt hay tách ảnh ra cũng còn logo.
+
 Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng file thông minh**, bấm vào là tới trang hướng dẫn khách cách dùng file: mục lục, thanh thư mục, nhãn màu, nút Gọi và Zalo. File hướng dẫn riêng để gửi kèm: [`vi-du/huong-dan-su-dung-file.pdf`](vi-du/huong-dan-su-dung-file.pdf).
 
 ## Lịch sử và cập nhật giá
@@ -42,7 +44,7 @@ Thư mục [`vi-du/`](vi-du/):
 
 - `bang-gia-mau.pdf`: bảng giá đã sắp xếp đầy đủ.
 - `vi-du-loc-sac-du-phong.pdf`: bản đã lọc chỉ còn sạc dự phòng còn hàng.
-- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá; bản 15 có trang hướng dẫn).
+- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá; bản 15 có trang hướng dẫn; bản 17 có hình chìm logo).
 
 ![Trang PDF có nút gọi điện và Zalo](vi-du/anh/trang-co-nut-goi-zalo.png)
 
@@ -54,6 +56,7 @@ Thư mục [`vi-du/`](vi-du/):
 | `app.js` | Xử lý nút bấm, ghép nhiều file, đọc ảnh, bộ lọc, tải file, xuất JPG, chia sẻ |
 | `parse.js` | Đọc file PDF báo giá gốc |
 | `build.js` | Dựng file PDF mới |
+| `logo.js` | Logo Phụ kiện Hoàng Đế (bản vàng cho bìa, bản một màu cho hình chìm) |
 | `history.js` | Lưu lịch sử, thư mục trên máy, so giá bản mới với bản cũ |
 | `fonts.js` | Phông chữ tiếng Việt nhúng vào PDF |
 
