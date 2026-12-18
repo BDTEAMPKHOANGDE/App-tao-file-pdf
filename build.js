@@ -242,6 +242,21 @@ window.QuoteBuilder = (() => {
     const tocY = bandH + 30, tocH = 12.5;
     const tocRows = sections.map((s, i) => ({ s, y: tocY + i * tocH }));
 
+    // Xếp gọn: nếu thẻ không vừa chỗ còn lại thì co ảnh (tối đa còn 62%) cho vừa;
+    // nếu vừa, thử co cả thẻ này và thẻ sau để 2 thẻ cùng nằm trên trang.
+    const K = new Map(), KMIN = 0.62;
+    const hk = (p, k) => card(p, { measure: true, k });
+    const findK = (fits) => { for (let k = 1; k >= KMIN - 1e-6; k -= 0.02) if (fits(k)) return k; return 0; };
+    function fitK(it, nx) {
+      if (K.has(it)) return;
+      const avail = bottom - y - 4;
+      if (hk(it, 1) > avail) { const k = findK(k => hk(it, k) <= avail); if (k) K.set(it, k); return; }
+      if (!nx || nx.type !== 'product') return;
+      if (hk(it, 1) + hk(nx, 1) + 4 <= avail) return;
+      const k = findK(k => hk(it, k) + hk(nx, k) + 4 <= avail);
+      if (k) { K.set(it, k); K.set(nx, k); }
+    }
+
     // ---- Nội dung ----
     const pages = [];
     sections.forEach((s, si) => {
@@ -260,7 +275,7 @@ window.QuoteBuilder = (() => {
       const its = s.items;
       for (let k = 0; k < its.length; k++) {
         const it = its[k];
-        if (it.type === 'product') card(it);
+        if (it.type === 'product') { fitK(it, its[k + 1]); card(it); }
         else if (it.type === 'title') titleRow(it.text);
         else if (it.type === 'pic' && !it.wide) {
           const row = [it]; if (its[k+1] && its[k+1].type === 'pic' && !its[k+1].wide) row.push(its[++k]);
@@ -318,7 +333,7 @@ window.QuoteBuilder = (() => {
       }
     }
 
-    function card(p) {
+    function card(p, mo = {}) {
       const pad = 4, gap = 3;
       const hasPic = p.pics.length > 0;
       const IA = hasPic ? (phone ? CW - 2 * pad : 96) : 0;
@@ -358,7 +373,11 @@ window.QuoteBuilder = (() => {
         rects.forEach(r => { r[1] *= k; r[3] *= k; });
         imgH *= k; if (phone) tOff = imgH + 3;
       }
+      // co ảnh thêm một chút để 2 sản phẩm nằm chung 1 trang (xem fitK)
+      const kx = mo.k || K.get(p) || 1;
+      if (hasPic && kx < 1) { rects.forEach(r => { r[1] *= kx; r[3] *= kx; }); imgH *= kx; if (phone) tOff = imgH + 3; }
       const ch = (phone ? tOff + th : Math.max(imgH, th)) + pad * 2;
+      if (mo.measure) return ch;
       ensure(ch + 4);
       const y0 = y;
       doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.setFillColor(...C.white);
