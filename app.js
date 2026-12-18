@@ -1,0 +1,127 @@
+{
+  const $ = id => document.getElementById(id);
+  let data = null, out = null, fileName = 'bang-gia', dl = null, timer = null, busy = false;
+  if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  try { window.claude?.use?.('downloads').then(d => { dl = d; }).catch(() => {}); } catch (e) {}
+
+  const show = (id, on) => $(id).classList.toggle('hidden', !on);
+  const opts = () => ({
+    title: $('oTitle').value.trim(), subtitle: $('oSub').value.trim(), date: $('oDate').value.trim(),
+    contact: $('oContact').value.trim(), newPage: $('oNew').checked,
+    size: $('zA4').checked ? 'a4' : 'phone',
+    q: $('fQ').value, status: (document.querySelector('input[name=fSt]:checked') || {}).value || 'all',
+    only: (() => { const b = [...document.querySelectorAll('#fSec input')]; return b.every(x => x.checked) ? null : b.filter(x => x.checked).map(x => x.value); })()
+  });
+  const short = n => n.replace(/\s*(WK\s*)?CHÍNH\s*HÃNG\s*$/i, '').trim() || n;
+  function fillSections() {
+    const box = $('fSec'); box.textContent = '';
+    data.sections.forEach((s, i) => {
+      const l = document.createElement('label'), c = document.createElement('input'), sp = document.createElement('span');
+      c.type = 'checkbox'; c.checked = true; c.value = s.name; c.id = 'fSec' + i;
+      sp.textContent = short(s.name); l.append(c, sp); box.append(l);
+      c.addEventListener('change', changed);
+    });
+  }
+  function changed() { if (!data) return; clearTimeout(timer); timer = setTimeout(rebuild, 600); }
+
+  async function handle(file) {
+    if (!file || busy) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { $('dropS').textContent = 'File này không phải PDF. Hãy chọn file .pdf'; return; }
+    busy = true;
+    fileName = file.name.replace(/\.pdf$/i, '');
+    $('dropT').textContent = file.name; $('dropS').textContent = 'Bấm để chọn file khác';
+    show('work', true); show('prog', true); show('done', false);
+    $('progT').textContent = 'Đang đọc file…'; $('progB').style.width = '0%'; $('progS').classList.remove('err');
+    $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Đang sắp xếp…';
+    try {
+      data = await QuoteParser.parse(file, (i, n) => {
+        $('progT').textContent = `Đang đọc trang ${i} / ${n}`;
+        $('progB').style.width = Math.round((i - 1) / n * 100) + '%';
+      });
+      if (!data.sections.length) throw new Error('empty');
+      fillSections();
+      $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
+      $('progB').style.width = '100%'; $('progT').textContent = 'Đang tạo bản PDF mới…';
+      await rebuild();
+      show('prog', false); show('done', true);
+    } catch (e) {
+      console.error(e);
+      $('progT').textContent = 'Không đọc được file này';
+      $('progS').textContent = e.message === 'empty' ? 'Không tìm thấy bảng giá trong file. File cần là bảng có cột tên, ảnh, giá.' : 'File có thể bị khoá mật khẩu hoặc bị lỗi. Hãy thử file khác.';
+      $('progS').classList.add('err');
+      $('empty').textContent = 'Chưa có bản xem trước.';
+    }
+    busy = false;
+  }
+
+  async function rebuild() {
+    const o = opts();
+    out = QuoteBuilder.build(data, o);
+    const nf = !out.products && !out.sections;
+    $('save').disabled = nf;
+    if (nf) { $('sP').textContent = 0; $('sS').textContent = 0; $('sG').textContent = 0; $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Không có sản phẩm nào khớp bộ lọc.'; $('pvH').textContent = 'Xem trước'; return; }
+    window.__out = out; window.__data = data;
+    $('sP').textContent = out.products; $('sS').textContent = out.sections; $('sG').textContent = out.pages;
+    $('saveMsg').textContent = '';
+    await preview(out.blob);
+  }
+
+  let pvDoc = null, io = null;
+  async function preview(blob) {
+    if (io) io.disconnect();
+    if (pvDoc) { pvDoc.destroy(); pvDoc = null; }
+    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), verbosity: 0 }).promise;
+    pvDoc = doc;
+    const box = $('pages'); box.innerHTML = ''; show('empty', false);
+    $('pvH').textContent = `Xem trước: ${doc.numPages} trang`;
+    io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); draw(e.target); } }), { rootMargin: '600px' });
+    for (let i = 1; i <= doc.numPages; i++) {
+      const c = document.createElement('canvas');
+      c.width = 340; c.height = 604; c.dataset.p = i; c.setAttribute('aria-label', 'Trang ' + i);
+      box.appendChild(c); io.observe(c);
+    }
+    async function draw(c) {
+      if (pvDoc !== doc) return;
+      const page = await doc.getPage(+c.dataset.p);
+      const w = Math.min(640, box.clientWidth || 640) * Math.min(2, window.devicePixelRatio || 1);
+      const vp = page.getViewport({ scale: w / page.getViewport({ scale: 1 }).width });
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    }
+  }
+
+  async function save() {
+    if (!out) return;
+    const o = opts(); const name = fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf';
+    $('saveMsg').classList.remove('err');
+    if (dl) {
+      try { await dl.save({ filename: name, data: out.blob }); $('saveMsg').textContent = 'Đã lưu file.'; }
+      catch (e) {
+        if (e && e.code === 'declined') $('saveMsg').textContent = 'Bạn đã huỷ lưu file.';
+        else if (e && e.code === 'rate_limited') $('saveMsg').textContent = 'Đang có một hộp lưu file mở, thử lại sau giây lát.';
+        else { $('saveMsg').textContent = 'Không lưu được ở đây. Hãy mở trang này trên trình duyệt hoặc máy tính.'; $('saveMsg').classList.add('err'); }
+      }
+      return;
+    }
+    try {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(out.blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      $('saveMsg').textContent = 'Nếu file chưa tải về, hãy mở trang này trên claude.ai.';
+    } catch (e) { $('saveMsg').textContent = 'Không tải được file ở đây.'; }
+  }
+
+  $('file').addEventListener('change', e => { handle(e.target.files[0]); e.target.value = ''; });
+  const drop = $('drop');
+  drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('on'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('on'); }));
+  drop.addEventListener('drop', e => handle(e.dataTransfer.files[0]));
+  $('save').addEventListener('click', save);
+  $('again').addEventListener('click', () => $('file').click());
+  ['oTitle', 'oSub', 'oDate', 'oContact', 'oNew', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
+  $('fReset').addEventListener('click', () => {
+    $('fQ').value = ''; $('fAll').checked = true;
+    document.querySelectorAll('#fSec input').forEach(x => x.checked = true); changed();
+  });
+  window.__handle = handle;
+}

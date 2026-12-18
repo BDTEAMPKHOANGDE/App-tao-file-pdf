@@ -1,0 +1,309 @@
+// Dựng file PDF mới: khổ điện thoại (mặc định, chữ to) hoặc khổ A4 để in.
+window.QuoteBuilder = (() => {
+  let W = 210, H = 297, M = 12, CW = W - 2 * M;
+  const PT = 0.3528;
+  const C = {
+    ink: [17, 17, 17], muted: [92, 92, 92], soft: [140, 140, 140], line: [222, 222, 218], yellow: [255, 230, 0],
+    concrete: [238, 238, 234], white: [255, 255, 255], green: [21, 128, 61], greenBg: [220, 244, 228],
+    red: [185, 28, 28], redBg: [254, 226, 226], amber: [133, 77, 14], amberBg: [254, 243, 199]
+  };
+  const fmtPrice = s => {
+    const t = (s || '').trim();
+    if (/^\d{1,3}([.,]\d{3})+$/.test(t) || /^\d{4,}$/.test(t)) return Number(t.replace(/[.,]/g, '')).toLocaleString('vi-VN').replace(/,/g, '.') + ' đ';
+    return t;
+  };
+  const statusOf = s => {
+    if (/H[ẾE]T/i.test(s || '')) return { t: 'Hết hàng', fg: C.red, bg: C.redBg, out: true };
+    if (/C[ÒO]N\s*[ÍI]T/i.test(s || '')) return { t: 'Còn ít', fg: C.amber, bg: C.amberBg };
+    if (/C[ÒO]N/i.test(s || '')) return { t: 'Còn hàng', fg: C.green, bg: C.greenBg };
+    return s ? { t: s, fg: C.muted, bg: C.concrete } : null;
+  };
+  const cap = s => s; // giữ nguyên chữ hoa/thường như bản gốc
+
+  function build(data, opt) {
+    const { jsPDF } = window.jspdf;
+    const phone = opt.size !== 'a4';
+    if (phone) { W = 120; H = 250; M = 6; } else { W = 210; H = 297; M = 12; }
+    CW = W - 2 * M;
+    const doc = new jsPDF({ unit: 'mm', format: [W, H], orientation: 'portrait', compress: true });
+    doc.addFileToVFS('r.ttf', BVP.Regular); doc.addFont('r.ttf', 'R', 'normal');
+    doc.addFileToVFS('s.ttf', BVP.SemiBold); doc.addFont('s.ttf', 'S', 'normal');
+    doc.addFileToVFS('b.ttf', BVP.Bold); doc.addFont('b.ttf', 'B', 'normal');
+    const f = (w, size, col) => { doc.setFont(w, 'normal'); doc.setFontSize(size); doc.setTextColor(...(col || C.ink)); };
+    const lh = size => size * PT * 1.32;
+    const title = opt.title || data.title || 'Bảng giá';
+    const sub = opt.subtitle ?? (data.notes[0] || '');
+    const foot = [opt.contact, sub].filter(Boolean)[0] || title;
+
+    // lọc theo tuỳ chọn
+    const fold = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+    const q = fold((opt.q || '').trim());
+    const sections = data.sections.map(s => ({
+      name: s.name,
+      items: (opt.only && !opt.only.includes(s.name)) ? [] : s.items.map(it => {
+        if (it.type !== 'product') return q ? null : it;
+        if (q && !fold(it.name + ' ' + it.desc + ' ' + it.variants.map(v => v.label).join(' ')).includes(q)) return null;
+        const st = opt.status || (opt.hideOut ? 'in' : 'all');
+        if (st === 'all') return it;
+        const v = it.variants.filter(v => st === 'in' ? !statusOf(v.status)?.out : !!statusOf(v.status)?.out);
+        if (v.length === it.variants.length) return it;
+        return v.length ? { ...it, variants: v } : null;
+      }).filter(Boolean)
+    })).filter(s => s.items.length);
+    // tách ghi chú dính sau giá, ví dụ "42.000 (Mua 10 tặng 5)"
+    for (const s of sections) s.items = s.items.map(it => {
+      if (it.type !== 'product') return it;
+      let desc = it.desc;
+      const variants = it.variants.map(v => {
+        const m = (v.price || '').match(/^\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|vnđ|vnd)?\s*(.+)$/i);
+        if (!m || /SALE/i.test(m[2])) return v;
+        const note = m[2].replace(/^[(\s-]+|[)\s]+$/g, '').trim();
+        if (!note) return { ...v, price: m[1] };
+        if (it.variants.length === 1 && !v.label) { desc = [desc, note].filter(Boolean).join(' · '); return { ...v, price: m[1] }; }
+        return { ...v, price: m[1], label: [v.label, note].filter(Boolean).join(' · ') };
+      });
+      return { ...it, desc, variants };
+    });
+    const nProducts = sections.reduce((n, s) => n + s.items.filter(i => i.type === 'product').length, 0);
+
+    const pill = (x, y, txt, fg, bg, size = 7.5, align = 'left') => {
+      f('S', size, fg);
+      const w = doc.getTextWidth(txt) + 4, h = size * PT + 2.2;
+      const px = align === 'right' ? x - w : x;
+      doc.setFillColor(...bg); doc.roundedRect(px, y, w, h, h / 2, h / 2, 'F');
+      doc.text(txt, px + 2, y + h / 2, { baseline: 'middle' });
+      return { w, h };
+    };
+
+    let y = 0, secName = '';
+    // thanh thư mục: tên ngắn các nhóm hàng, bấm để chuyển trang
+    const short = n => n.replace(/\s*(WK\s*)?CHÍNH\s*HÃNG\s*$/i, '').trim() || n;
+    const navItems = [{ t: 'Mục lục', i: -1 }, ...sections.map((s, i) => ({ t: short(s.name), i }))];
+    let navSize = 7.5, navRows;
+    const layoutNav = size => {
+      f('S', size); const rows = [[]]; let x = 0;
+      for (const it of navItems) {
+        it.w = doc.getTextWidth(it.t) + 5;
+        if (x + it.w > CW && rows[rows.length - 1].length) { rows.push([]); x = 0; }
+        rows[rows.length - 1].push(it); x += it.w + 1.6;
+      }
+      return rows;
+    };
+    navRows = layoutNav(navSize);
+    if (navRows.length > 1) { navSize = 6.8; navRows = layoutNav(navSize); }
+    const navH = 6, navY = 6;
+    const navBottom = navY + navRows.length * (navH + 1.6) - 1.6;
+    const top = navBottom + 8, bottom = H - 16;
+    const pageSec = {};
+    const runHeader = () => {
+      pageSec[doc.getCurrentPageInfo().pageNumber] = secName;
+      doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.line(M, navBottom + 3, W - M, navBottom + 3);
+    };
+    const newPage = () => { doc.addPage(); runHeader(); y = top; };
+    const ensure = h => { if (y + h > bottom) newPage(); };
+
+    // ---- Trang bìa ----
+    const ts = phone ? 19 : 24;
+    f('B', ts, C.white);
+    const tl = doc.splitTextToSize(title, CW);
+    let cy = 30 + (tl.length - 1) * ts * PT * 1.15 + 9;
+    f('S', 11); const sl = sub ? doc.splitTextToSize(sub, CW) : [];
+    const info = [opt.date ? 'Áp dụng từ ' + opt.date : '', nProducts + ' sản phẩm', sections.length + ' nhóm hàng'].filter(Boolean).join('  ·  ');
+    f('S', 9.5); const cl = opt.contact ? doc.splitTextToSize(opt.contact, CW) : [];
+    const bandH = cy + sl.length * lh(11) + 6 + cl.length * lh(9.5) + 8;
+    doc.setFillColor(...C.ink); doc.rect(0, 0, W, bandH, 'F');
+    doc.setFillColor(...C.yellow); doc.rect(M, 16, 14, 2.2, 'F');
+    f('B', ts, C.white); doc.text(tl, M, 30, { lineHeightFactor: 1.15 });
+    if (sl.length) { f('S', 11, C.yellow); doc.text(sl, M, cy, { lineHeightFactor: 1.32 }); cy += sl.length * lh(11) + 2; }
+    f('R', 9.5, [210, 210, 210]); doc.text(info, M, cy + 2);
+    if (cl.length) { f('S', 9.5, C.white); doc.text(cl, M, cy + 8, { lineHeightFactor: 1.32 }); }
+
+    // Mục lục (điền số trang sau)
+    f('B', 15, C.ink); doc.text('Mục lục', M, bandH + 14);
+    f('R', 9, C.soft); doc.text(doc.splitTextToSize('Bấm vào tên nhóm hàng để chuyển tới trang đó.', CW), M, bandH + 20);
+    const tocY = bandH + 30, tocH = 12.5;
+    const tocRows = sections.map((s, i) => ({ s, y: tocY + i * tocH }));
+
+    // ---- Nội dung ----
+    const pages = [];
+    sections.forEach((s, si) => {
+      secName = s.name;
+      if (si === 0 || opt.newPage) newPage(); else ensure(40);
+      pages[si] = doc.getCurrentPageInfo().pageNumber;
+      // thanh tên nhóm
+      const np = s.items.filter(i => i.type === 'product').length;
+      const cnt = np ? np + ' sản phẩm' : '';
+      f('S', 9); const cw = cnt ? doc.getTextWidth(cnt) + 6 : 0;
+      let fsz = 13; f('B', fsz); while (fsz > 9 && doc.getTextWidth(s.name) > CW - 10 - cw) f('B', --fsz);
+      doc.setFillColor(...C.yellow); doc.roundedRect(M, y, CW, 13, 2, 2, 'F');
+      f('B', fsz, C.ink); doc.text(s.name, M + 5, y + 6.5, { baseline: 'middle' });
+      if (cnt) { f('S', 9, C.ink); doc.text(cnt, W - M - 5, y + 6.5, { baseline: 'middle', align: 'right' }); }
+      y += 18;
+      const its = s.items;
+      for (let k = 0; k < its.length; k++) {
+        const it = its[k];
+        if (it.type === 'product') card(it);
+        else if (it.type === 'title') titleRow(it.text);
+        else if (it.type === 'pic' && !it.wide) {
+          const row = [it]; if (its[k+1] && its[k+1].type === 'pic' && !its[k+1].wide) row.push(its[++k]);
+          picRow(row);
+        } else blockImg(it);
+      }
+    });
+
+    function titleRow(t) {
+      f('B', 12); const l = doc.splitTextToSize(t, CW - 8);
+      const h = l.length * lh(12) + 5;
+      ensure(h + 30);
+      doc.setFillColor(255, 237, 213); doc.roundedRect(M, y, CW, h, 2, 2, 'F');
+      doc.setFillColor(234, 88, 12); doc.rect(M, y, 1.6, h, 'F');
+      f('B', 12, C.ink); doc.text(l, M + 5, y + 2.5 + 12 * PT * 0.85, { lineHeightFactor: 1.32 });
+      y += h + 3;
+    }
+    function picRow(row) {
+      const gap = 3, bw = (CW - gap) / 2;
+      const hs = row.map(p => Math.min(bw * p.img.h / p.img.w, bw * 1.4));
+      const h = Math.max(...hs);
+      ensure(h + 4);
+      row.forEach((p, i) => {
+        const r = Math.min(bw / p.img.w, h / p.img.h), w = p.img.w * r, hh = p.img.h * r;
+        doc.addImage(p.img.url, 'JPEG', M + i * (bw + gap) + (bw - w) / 2, y + (h - hh) / 2, w, hh, undefined, 'FAST');
+      });
+      y += h + 4;
+    }
+
+    function blockImg(it) {
+      let w = it.type === 'pic' && !phone ? Math.min(CW, 130) : CW, h = w * it.img.h / it.img.w;
+      const maxH = bottom - top - 4;
+      if (h > maxH) { h = maxH; w = h * it.img.w / it.img.h; }
+      ensure(h + 4);
+      doc.addImage(it.img.url, 'JPEG', M + (CW - w) / 2, y, w, h, undefined, 'FAST');
+      y += h + 5;
+    }
+
+    // giá, có hỗ trợ dạng "17000 SALE 13.000" (giá cũ gạch ngang)
+    function priceText(raw, x, by, size, align) {
+      const m = (raw || '').match(/^\s*([\d.,]+)\s*(?:đ|vnđ|vnd)?\s*SALE\s*(?:CÒN\s*)?([\d.,]+)/i);
+      const now = m ? fmtPrice(m[2]) : (fmtPrice(raw) || (align === 'left' ? 'Liên hệ' : '—'));
+      f('B', size, C.ink); const nw = doc.getTextWidth(now);
+      const nx = align === 'right' ? x - nw : x;
+      doc.text(now, nx, by);
+      if (m) {
+        const old = fmtPrice(m[1]); const os = size * 0.62;
+        f('R', os, C.soft); const ow = doc.getTextWidth(old);
+        const ox = align === 'right' ? nx - ow - 2 : nx + nw + 2.5;
+        doc.text(old, ox, by); doc.setDrawColor(...C.soft); doc.setLineWidth(0.25);
+        doc.line(ox, by - os * PT * 0.32, ox + ow, by - os * PT * 0.32);
+        f('B', 6.5, C.red); doc.text('SALE', align === 'right' ? ox - doc.getTextWidth('SALE') - 1.5 : ox + ow + 2, by);
+      }
+    }
+
+    function card(p) {
+      const pad = 4, gap = 3;
+      const hasPic = p.pics.length > 0;
+      const IA = hasPic ? (phone ? CW - 2 * pad : 66) : 0;
+      const box = (IA - gap) / 2;
+      const picRows = Math.ceil(p.pics.length / 2);
+      const bh = phone ? box * 0.74 : box;
+      const imgH = hasPic ? picRows * bh + (picRows - 1) * gap : 0;
+      const tx = phone ? M + pad : M + pad + (hasPic ? IA + 5 : 10), tw = W - M - pad - tx;
+      const tOff = phone && hasPic ? imgH + 3 : 0;
+      // đo chiều cao phần chữ
+      f('B', 11.5); const nameL = doc.splitTextToSize(p.name || '—', tw);
+      f('R', 9); const descL = p.desc ? doc.splitTextToSize(p.desc, tw) : [];
+      const multi = p.variants.length > 1 || p.variants[0]?.label;
+      const vw = tw - (phone ? 44 : 50);
+      const vrows = p.variants.map(v => { f('R', 9); const l = v.label ? doc.splitTextToSize(v.label, vw) : []; return { v, l, h: Math.max(l.length * lh(9), 5) + 3 }; });
+      let th = nameL.length * lh(11.5) + (p.vat ? 6 : 0) + (descL.length ? descL.length * lh(9) + 2 : 0) + 2;
+      th += multi ? vrows.reduce((s, r) => s + r.h, 0) + 2 : 14;
+      const ch = (phone ? tOff + th : Math.max(imgH, th)) + pad * 2;
+      ensure(ch + 4);
+      const y0 = y;
+      doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.setFillColor(...C.white);
+      doc.roundedRect(M, y0, CW, ch, 2.5, 2.5, 'FD');
+      // ảnh
+      p.pics.forEach((im, k) => {
+        const bx = M + pad + (k % 2) * (box + gap) + (p.pics.length === 1 ? (IA - box) / 2 : 0);
+        const by = y0 + pad + Math.floor(k / 2) * (bh + gap);
+        doc.setDrawColor(...C.line); doc.roundedRect(bx, by, box, bh, 1.5, 1.5, 'S');
+        const r = Math.min((box - 2.4) / im.w, (bh - 2.4) / im.h);
+        const w = im.w * r, h = im.h * r;
+        doc.addImage(im.url, 'JPEG', bx + (box - w) / 2, by + (bh - h) / 2, w, h, undefined, 'FAST');
+      });
+      // số thứ tự
+      const nb = String(p.no);
+      f('B', 8, C.yellow);
+      const bw = Math.max(6, doc.getTextWidth(nb) + 3.4);
+      doc.setFillColor(...C.ink); doc.roundedRect(M + 1.6, y0 + 1.6, bw, 5.2, 1.2, 1.2, 'F');
+      doc.text(nb, M + 1.6 + bw / 2, y0 + 4.2, { align: 'center', baseline: 'middle' });
+      // tên
+      let ty = y0 + pad + 4 + tOff;
+      f('B', 11.5, C.ink); doc.text(nameL, tx, ty, { lineHeightFactor: 1.32 });
+      ty += (nameL.length - 1) * lh(11.5) + 2;
+      if (p.vat) { const v = p.vat === 'yes' ? ['Giá đã gồm VAT', C.muted, C.concrete] : ['Giá chưa gồm VAT', C.amber, C.amberBg]; pill(tx, ty, v[0], v[1], v[2]); ty += 6; }
+      if (descL.length) { f('R', 9, C.muted); doc.text(descL, tx, ty + 3, { lineHeightFactor: 1.32 }); ty += descL.length * lh(9) + 2; }
+      ty += 1;
+      if (!multi) {
+        const v = p.variants[0] || {};
+        f('R', 7.5, C.soft); doc.text('Giá buôn', tx, ty + 2.6);
+        priceText(v.price, tx, ty + 9.4, 15, 'left');
+        const st = statusOf(v.status); if (st) pill(W - M - pad, ty + 5, st.t, st.fg, st.bg, 8, 'right');
+      } else {
+        doc.setDrawColor(...C.line); doc.setLineWidth(0.25);
+        for (const r of vrows) {
+          doc.line(tx, ty, W - M - pad, ty);
+          const mid = ty + r.h / 2;
+          if (r.l.length) { f('R', 9, C.ink); doc.text(r.l, tx, mid - (r.l.length - 1) * lh(9) / 2 + 9 * PT * 0.36, { lineHeightFactor: 1.32 }); }
+          priceText(r.v.price, W - M - pad - 22, mid + 10.5 * PT * 0.36, 10.5, 'right');
+          const st = statusOf(r.v.status); if (st) pill(W - M - pad, mid - 2.2, st.t.replace(' hàng', ''), st.fg, st.bg, 7.5, 'right');
+          ty += r.h;
+        }
+      }
+      y = y0 + ch + 4;
+    }
+
+    // ---- Mục lục: điền số trang + liên kết ----
+    doc.setPage(1);
+    tocRows.forEach(({ s, y: ry }, i) => {
+      if (ry > bottom - 6) return;
+      doc.setFillColor(...C.yellow); doc.roundedRect(M, ry - 4.6, 8, 8, 1.5, 1.5, 'F');
+      f('B', 9.5, C.ink); doc.text(String(i + 1), M + 4, ry - 0.6, { align: 'center', baseline: 'middle' });
+      let ts2 = 11.5; f('S', ts2); while (ts2 > 8 && doc.getTextWidth(s.name) > CW - (phone ? 30 : 62)) f('S', --ts2);
+      f('S', ts2, C.ink); doc.text(s.name, M + 12, ry, { baseline: 'middle' });
+      const np = s.items.filter(x => x.type === 'product').length;
+      if (!phone) { f('R', 9, C.soft); doc.text(np ? np + ' sản phẩm' : 'Xem bảng', W - M - 18, ry, { baseline: 'middle', align: 'right' }); }
+      f('B', 11.5, C.ink); doc.text('Tr. ' + pages[i], W - M, ry, { baseline: 'middle', align: 'right' });
+      doc.setDrawColor(...C.line); doc.setLineWidth(0.25); doc.line(M, ry + 5.6, W - M, ry + 5.6);
+      doc.link(M, ry - 6, CW, tocH, { pageNumber: pages[i] });
+      try { doc.outline.add(null, s.name, { pageNumber: pages[i] }); } catch (e) {}
+    });
+    // chú thích
+    const ly = Math.min(tocY + sections.length * tocH + 6, bottom - 10);
+    f('R', 8.5, C.soft); doc.text('Ký hiệu:', M, ly + 2.6);
+    let lx = M + 16, lyy = ly;
+    [['Còn hàng', C.green, C.greenBg], ['Hết hàng', C.red, C.redBg], ['Giá đã gồm VAT', C.muted, C.concrete], ['Giá chưa gồm VAT', C.amber, C.amberBg]]
+      .forEach(([t, fg, bg]) => { f('S', 7.5); if (lx + doc.getTextWidth(t) + 4 > W - M) { lx = M + 16; lyy += 6.5; } lx += pill(lx, lyy, t, fg, bg).w + 3; });
+
+    // ---- Chân trang ----
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i);
+      if (i > 1) navRows.forEach((row, r) => {
+        let x = M; const ry = navY + r * (navH + 1.6);
+        for (const it of row) {
+          const on = it.i >= 0 && sections[it.i].name === pageSec[i];
+          doc.setFillColor(...(on ? C.yellow : C.concrete)); doc.roundedRect(x, ry, it.w, navH, 1.6, 1.6, 'F');
+          f(on ? 'B' : 'S', navSize, on ? C.ink : C.muted); doc.text(it.t, x + 2.5, ry + navH / 2, { baseline: 'middle' });
+          doc.link(x, ry, it.w, navH, { pageNumber: it.i < 0 ? 1 : pages[it.i] });
+          x += it.w + 1.6;
+        }
+      });
+      doc.setDrawColor(...C.line); doc.setLineWidth(0.3); doc.line(M, H - 11.5, W - M, H - 11.5);
+      f('R', 7.5, C.soft); doc.text(foot, M, H - 7, { maxWidth: CW - 30 });
+      f('S', 7.5, C.muted); doc.text('Trang ' + i + ' / ' + n, W - M, H - 7, { align: 'right' });
+    }
+    doc.setProperties({ title, creator: 'Sắp xếp bảng giá' });
+    return { blob: doc.output('blob'), pages: n, products: nProducts, sections: sections.length };
+  }
+  return { build, fmtPrice };
+})();

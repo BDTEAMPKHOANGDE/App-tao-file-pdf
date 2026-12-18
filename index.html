@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sắp xếp bảng giá PDF</title>
+<meta name="claude:search" content="Công cụ sắp xếp lại file PDF bảng giá, báo giá dạng bảng xuất từ Excel thành một cuốn catalogue PDF gọn đẹp, khổ điện thoại hoặc A4, có mục lục, ảnh sản phẩm rõ nét và nhãn còn hàng hoặc hết hàng. Người dùng chọn file PDF, xem trước từng trang rồi tải bản mới về máy. Giao diện trắng đen với điểm nhấn vàng, dùng tốt trên điện thoại và máy tính.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#111111,#f2f2f0);--mute:light-dark(#5c5c5c,#a8a8a4);--line:light-dark(#dedeDA,#2e2e2c);--plane:light-dark(#efefeb,#1d1d1c);--y:#ffe600;--ok:light-dark(#15803d,#4ade80);--bad:light-dark(#b91c1c,#f87171)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:28px 18px 60px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.logo{width:40px;height:40px;border-radius:10px;background:#111;display:grid;place-items:center;flex:none}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:14px 0 8px;font-weight:800;letter-spacing:-.01em}
+.lead{color:var(--mute);max-width:60ch;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,380px) minmax(0,1fr)}}
+.drop{display:grid;place-items:center;text-align:center;gap:10px;border:2px dashed var(--line);border-radius:18px;padding:34px 18px;background:var(--plane);cursor:pointer;transition:border-color .15s}
+.drop.on,.drop:hover{border-color:var(--ink)}
+.drop strong{font-size:18px}
+.drop small{color:var(--mute)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+button,.btn{font:600 16px/1 "Be Vietnam Pro",system-ui,sans-serif;min-height:48px;padding:0 20px;border-radius:12px;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.primary{background:var(--y);color:#111}
+.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button:focus-visible,.drop:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.panel{border:1px solid var(--line);border-radius:18px;padding:18px}
+.bar{height:10px;background:var(--plane);border-radius:99px;overflow:hidden;margin:12px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.stats{display:flex;flex-wrap:wrap;gap:10px 22px;margin:4px 0 16px}
+.stats b{display:block;font-size:30px;line-height:1.1;font-weight:800}
+.stats span{color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.row>*{flex:1 1 180px}
+details{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input[type=text]{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.check{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;min-height:44px;margin:4px 0}
+.check input{width:22px;height:22px;accent-color:#111}
+.msg{font-size:14px;color:var(--mute);margin:10px 0 0}
+.msg.err{color:var(--bad)}
+.pages{display:grid;gap:16px;justify-items:center}
+.pages canvas{width:100%;max-width:640px;height:auto;background:#fff;border-radius:6px;box-shadow:0 1px 0 var(--line),0 8px 30px rgba(0,0,0,.12)}
+.ph{color:var(--mute);font-size:14px;margin:0 0 10px}
+.empty{display:grid;place-items:center;min-height:300px;border-radius:18px;background:var(--plane);color:var(--mute);text-align:center;padding:24px}
+.filter{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.filter h2{font-size:18px;margin:0 0 2px}
+.seg{display:flex;background:var(--plane);border-radius:12px;padding:4px;gap:4px}
+.seg label{flex:1;margin:0;color:var(--ink)}
+.seg input,.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:42px;border-radius:9px;font-weight:600;font-size:15px;cursor:pointer}
+.seg input:checked+span{background:var(--bg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips label{margin:0}
+.chips span{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1.5px solid var(--line);color:var(--ink);font-size:14px;font-weight:600;cursor:pointer}
+.chips input:checked+span{background:var(--y);border-color:var(--y);color:#111}
+.seg input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+.small{min-height:44px;font-size:14px;margin-top:14px}
+.hidden{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 2h9l5 5v15H6z" fill="#ffe600"/><path d="M9 11h8M9 15h8M9 19h5" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg></div>
+    <strong>Bảng giá đẹp</strong>
+  </header>
+  <h1>Sắp xếp bảng giá PDF</h1>
+  <p class="lead">Chọn file PDF báo giá của công ty. App tự sắp lại thành bản gọn gàng, chữ to: có mục lục, ảnh rõ, giá và tình trạng hàng dễ nhìn, xem tốt trên điện thoại và máy tính.</p>
+
+  <div class="grid">
+    <section>
+      <label class="drop" id="drop" for="file" tabindex="0">
+        <svg width="54" height="54" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" stroke="currentColor" stroke-width="1.5"/><path d="M15 2v5h5" stroke="currentColor" stroke-width="1.5"/><path d="M13 18v-7m0 0-3 3m3-3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <strong id="dropT">Chọn file PDF báo giá</strong>
+        <small id="dropS">Bấm vào đây, hoặc kéo file thả vào</small>
+      </label>
+      <input type="file" id="file" accept="application/pdf,.pdf">
+
+      <div class="panel hidden" id="work" style="margin-top:16px">
+        <div id="prog">
+          <strong id="progT">Đang đọc file…</strong>
+          <div class="bar"><i id="progB"></i></div>
+          <p class="msg" id="progS">Mỗi trang mất khoảng một giây.</p>
+        </div>
+        <div id="done" class="hidden">
+          <div class="stats">
+            <div><b id="sP">0</b><span>sản phẩm</span></div>
+            <div><b id="sS">0</b><span>nhóm hàng</span></div>
+            <div><b id="sG">0</b><span>trang mới</span></div>
+          </div>
+          <div class="row">
+            <button class="primary" id="save" type="button">Tải PDF đẹp về máy</button>
+            <button class="ghost" id="again" type="button">Chọn file khác</button>
+          </div>
+          <p class="msg" id="saveMsg"></p>
+          <div class="filter">
+            <h2>Khổ giấy</h2>
+            <div class="seg" role="radiogroup" style="margin-top:8px">
+              <label><input type="radio" name="fSize" id="zPhone" value="phone" checked><span>Điện thoại (chữ to)</span></label>
+              <label><input type="radio" name="fSize" id="zA4" value="a4"><span>A4 (để in)</span></label>
+            </div>
+          </div>
+          <div class="filter">
+            <h2>Lọc trước khi tải</h2>
+            <p class="msg" style="margin:0 0 6px">Chỉ những sản phẩm khớp bộ lọc mới có trong file PDF.</p>
+            <label for="fQ">Tìm theo tên</label><input type="text" id="fQ" placeholder="Ví dụ: 20.000mah, type c, tai nghe">
+            <label>Tình trạng</label>
+            <div class="seg" role="radiogroup">
+              <label><input type="radio" name="fSt" id="fAll" value="all" checked><span>Tất cả</span></label>
+              <label><input type="radio" name="fSt" id="fIn" value="in"><span>Còn hàng</span></label>
+              <label><input type="radio" name="fSt" id="fOut" value="out"><span>Hết hàng</span></label>
+            </div>
+            <label>Nhóm hàng</label>
+            <div class="chips" id="fSec"></div>
+            <button class="ghost small" id="fReset" type="button">Bỏ lọc</button>
+          </div>
+          <details>
+            <summary>Sửa tiêu đề, ngày, liên hệ</summary>
+            <label for="oTitle">Tiêu đề</label><input type="text" id="oTitle">
+            <label for="oSub">Dòng giới thiệu</label><input type="text" id="oSub">
+            <label for="oDate">Ngày áp dụng</label><input type="text" id="oDate" placeholder="Ví dụ: 15/12/2026">
+            <label for="oContact">Liên hệ (hiện ở bìa và chân trang)</label><input type="text" id="oContact" placeholder="Ví dụ: Hotline 09xx xxx xxx">
+            <label class="check"><input type="checkbox" id="oNew" checked> Mỗi nhóm hàng bắt đầu trang mới</label>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="ph" id="pvH">Xem trước</p>
+      <div class="empty" id="empty">Bản PDF mới sẽ hiện ở đây sau khi bạn chọn file.</div>
+      <div class="pages" id="pages"></div>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="fonts.js"></script>
+<script src="parse.js"></script>
+<script src="build.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
