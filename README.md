@@ -23,13 +23,24 @@ Gửi Zalo và tải file cần mở app bằng **Safari** hoặc trình duyệt
 
 Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên hệ được ngay.
 
+## Lịch sử và cập nhật giá
+
+- Sau khi tạo xong, bấm **Lưu vào lịch sử**: đặt tên, chọn thư mục (hoặc **+ Tạo thư mục mới…**), bấm Lưu.
+- Phần **Lịch sử trên máy này** có các thư mục (ví dụ Wekome), danh sách các bản đã lưu, nút **Mở** và **Xoá**. Có ô tạo thư mục mới.
+- Lịch sử chỉ nằm trên máy và trình duyệt đã lưu. Máy khác, hoặc trình duyệt khác trên cùng máy, có lịch sử riêng.
+- Khi có file giá mới: chọn file mới, ở mục **Cập nhật vào bản đã lưu** chọn bản cũ, bấm **Cập nhật giá và hàng**. App so với bản cũ:
+  - Sản phẩm mới được thêm vào, có nhãn **Hàng mới**.
+  - Sản phẩm đổi giá có nhãn **Tăng giá** hoặc **Giảm giá**, kèm giá cũ gạch ngang.
+  - Sản phẩm vừa hết hàng có nhãn **Mới hết hàng**.
+  - Bìa PDF ghi tóm tắt số thay đổi. Bấm **Lưu vào lịch sử** để giữ bản đã cập nhật.
+
 ## Ví dụ
 
 Thư mục [`vi-du/`](vi-du/):
 
 - `bang-gia-mau.pdf`: bảng giá đã sắp xếp đầy đủ.
 - `vi-du-loc-sac-du-phong.pdf`: bản đã lọc chỉ còn sạc dự phòng còn hàng.
-- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo).
+- `anh/`: ảnh chụp màn hình app và trang PDF (bản 9 có nút gọi điện, Zalo; bản 11 có chọn nhiều file, xuất JPG, gửi Zalo; bản 12 có lịch sử, thư mục, cập nhật giá).
 
 ![Trang PDF có nút gọi điện và Zalo](vi-du/anh/trang-co-nut-goi-zalo.png)
 
@@ -41,6 +52,7 @@ Thư mục [`vi-du/`](vi-du/):
 | `app.js` | Xử lý nút bấm, ghép nhiều file, đọc ảnh, bộ lọc, tải file, xuất JPG, chia sẻ |
 | `parse.js` | Đọc file PDF báo giá gốc |
 | `build.js` | Dựng file PDF mới |
+| `history.js` | Lưu lịch sử, thư mục trên máy, so giá bản mới với bản cũ |
 | `fonts.js` | Phông chữ tiếng Việt nhúng vào PDF |
 
 App dùng thư viện pdf.js, jsPDF và JSZip tải từ cdnjs, nên cần có mạng khi mở.
