@@ -10,6 +10,7 @@ File PDF được xử lý ngay trên máy của bạn, không gửi lên máy c
 
 1. Mở link trên (điện thoại hoặc máy tính).
 2. Bấm **Chọn file PDF hoặc ảnh**, hoặc kéo file thả vào khung. Chọn được **nhiều file cùng lúc**: nhiều file PDF sẽ được ghép thành 1 file (nhóm hàng trùng tên nối tiếp nhau), ảnh (JPG, PNG) được đưa vào nhóm **Hình ảnh**, mỗi ảnh chiếm hết bề ngang trang.
+   Đã tạo xong mà muốn thêm ảnh hay file PDF nữa: bấm nút đen **+ Thêm ảnh hoặc file PDF vào bản này** (không làm mất phần đã có).
 3. Chờ app đọc file (mỗi trang khoảng một giây).
 4. Chọn **Khổ giấy**:
    - **Điện thoại (chữ to)**: để gửi khách xem trên Zalo, Messenger.

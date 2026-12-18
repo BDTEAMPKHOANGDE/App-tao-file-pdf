@@ -67,21 +67,26 @@
     all.pages += part.pages || 0;
   }
 
-  async function handle(input) {
+  async function handle(input, add) {
     const files = [...(input && input.length !== undefined ? input : [input])].filter(Boolean);
+    add = !!(add && data);
     if (!files.length || busy) return;
     const ok = files.filter(f => isPdf(f) || isImg(f));
     if (!ok.length) { $('dropS').textContent = 'Hãy chọn file PDF hoặc ảnh (JPG, PNG).'; return; }
     busy = true;
     const first = ok.find(isPdf) || ok[0];
-    fileName = ok.length > 1 ? first.name.replace(/\.[^.]+$/, '') + ' (ghép ' + ok.length + ' file)' : first.name.replace(/\.[^.]+$/, '');
-    $('dropT').textContent = ok.length > 1 ? ok.length + ' file đã chọn' : ok[0].name;
-    $('dropS').textContent = ok.length > 1 ? ok.map(f => f.name).join(', ') : 'Bấm để chọn file khác';
+    if (!add) {
+      fileName = ok.length > 1 ? first.name.replace(/\.[^.]+$/, '') + ' (ghép ' + ok.length + ' file)' : first.name.replace(/\.[^.]+$/, '');
+      $('dropT').textContent = ok.length > 1 ? ok.length + ' file đã chọn' : ok[0].name;
+      $('dropS').textContent = ok.length > 1 ? ok.map(f => f.name).join(', ') : 'Bấm để chọn file khác';
+    } else $('dropS').textContent = 'Đã thêm: ' + ok.map(f => f.name).join(', ');
     show('work', true); show('prog', true); show('done', false); show('jpgBox', false);
     $('progT').textContent = 'Đang đọc file…'; $('progB').style.width = '0%'; $('progS').classList.remove('err');
     $('progS').textContent = 'Mỗi trang mất khoảng một giây.';
     $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Đang sắp xếp…';
-    const all = { title: '', notes: [], sections: [], pages: 0 };
+    // thêm vào bản đang có: giữ nguyên các nhóm cũ, nối thêm ảnh / file mới
+    const all = add ? { ...data, notes: data.notes.slice(), sections: data.sections.map(s => ({ ...s, items: s.items.slice() })) }
+      : { title: '', notes: [], sections: [], pages: 0 };
     const bad = [];
     try {
       for (let fi = 0; fi < ok.length; fi++) {
@@ -106,16 +111,19 @@
       if (!all.title) all.title = 'BẢNG GIÁ';
       data = all; fileData = all;
       fillSections();
-      $('hName').value = fileName; $('hSum').textContent = ''; show('hSum', false);
-      $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
-      // dùng lại chữ anh đã gõ lần trước (lưu trên máy này)
-      try { const sv = JSON.parse(localStorage.getItem('bgd-text') || '{}'); for (const k in sv) if (sv[k] && $(k)) $(k).value = sv[k]; } catch (e) {}
+      if (!add) {
+        $('hName').value = fileName; $('hSum').textContent = ''; show('hSum', false);
+        $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
+        // dùng lại chữ anh đã gõ lần trước (lưu trên máy này)
+        try { const sv = JSON.parse(localStorage.getItem('bgd-text') || '{}'); for (const k in sv) if (sv[k] && $(k)) $(k).value = sv[k]; } catch (e) {}
+      }
       $('progT').textContent = 'Đang tạo bản PDF mới…';
       await rebuild();
-      show('prog', false); show('done', true);
+      show('prog', false); show('done', true); show('addBtn', true);
       if (bad.length) { $('saveMsg').textContent = 'Không đọc được: ' + bad.join(', ') + '. Các file còn lại đã ghép xong.'; $('saveMsg').classList.add('err'); }
     } catch (e) {
       console.error(e);
+      if (add) { show('prog', false); show('done', true); $('saveMsg').textContent = 'Không thêm được file này, bản cũ vẫn giữ nguyên.'; $('saveMsg').classList.add('err'); busy = false; return; }
       $('progT').textContent = 'Không đọc được file này';
       $('progS').textContent = e.message === 'empty' ? 'Không tìm thấy bảng giá trong file. File cần là bảng có cột tên, ảnh, giá.' : 'File có thể bị khoá mật khẩu hoặc bị lỗi. Hãy thử file khác.';
       $('progS').classList.add('err');
@@ -396,7 +404,7 @@
     const map = { oTitle: 'title', oSub: 'subtitle', oNote: 'note', oDate: 'date', oPhone: 'phone', oZalo: 'zalo', oContact: 'contact' };
     for (const k in map) if (o[map[k]] != null) $(k).value = o[map[k]];
     $('dropT').textContent = m.name; $('dropS').textContent = 'Mở từ lịch sử · bấm để chọn file khác';
-    show('work', true); show('prog', false); show('done', true);
+    show('work', true); show('prog', false); show('done', true); show('addBtn', true);
     fillSections(); $('hName').value = m.name; show('hSum', false);
     await rebuild();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -448,6 +456,8 @@
   $('zaloPdf').addEventListener('click', zaloPdf);
   $('share').addEventListener('click', makeLink);
   $('again').addEventListener('click', () => $('file').click());
+  $('addBtn').addEventListener('click', () => $('fileAdd').click());
+  $('fileAdd').addEventListener('change', e => { handle([...e.target.files], true); e.target.value = ''; });
   const remember = () => { try { const sv = {}; ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(k => sv[k] = $(k).value); localStorage.setItem('bgd-text', JSON.stringify(sv)); } catch (e) {} };
   ['oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo'].forEach(id => $(id).addEventListener('input', remember));
   ['oTitle', 'oSub', 'oNote', 'oDate', 'oContact', 'oPhone', 'oZalo', 'oNew', 'oWm', 'fQ', 'fAll', 'fIn', 'fOut', 'zPhone', 'zA4'].forEach(id => $(id).addEventListener('input', changed));
