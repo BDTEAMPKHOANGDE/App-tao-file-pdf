@@ -85,16 +85,37 @@ select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 1
 .ifields select{width:100%}
 .ifields textarea{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line,#ddd);border-radius:10px;resize:vertical}
 .ifields .small{margin-top:10px;min-height:40px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--plane);border-radius:14px;padding:5px;margin:0 0 18px;max-width:640px}
+.tabs button{flex-direction:column;min-height:56px;border-radius:10px;background:transparent;color:var(--ink);font-size:15px;line-height:1.25;padding:6px 10px;text-align:center}
+.tabs button[aria-selected=true]{background:#0d0d10;color:#f6d98a;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.tabs button small{display:block;font-size:12px;font-weight:400;opacity:.75;margin-top:2px}
+body.npp .std,body:not(.npp) .npp{display:none!important}
+.nppHead{border-radius:14px;background:linear-gradient(135deg,#1a1610,#0d0d10);color:#f6d98a;padding:14px 16px;margin-top:18px}
+.nppHead h2{font-size:18px;margin:0;color:#f6d98a}.nppHead p{margin:4px 0 0;font-size:14px;color:#d9d3c5}
+.tier{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr) auto;gap:6px;align-items:center;margin-top:6px;font-size:14px;color:var(--mute)}
+.tier input{text-align:center;padding:9px 6px}
+.ngrp{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-top:10px}
+.ngrp summary{font-size:15px}
+.ngrp>details{margin:0}
+.nrow{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.nrow img{width:72px;height:72px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:10px}
+.nrow.off .ifields>*:not(.check){opacity:.45}
+.ifields input[type=text]{padding:9px 10px;font-size:15px}
 </style>
 </head>
 <body>
 <main>
   <header>
     <div class="logo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 2h9l5 5v15H6z" fill="#ffe600"/><path d="M9 11h8M9 15h8M9 19h5" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg></div>
-    <strong>Bảng giá đẹp</strong><small style="color:var(--mute);margin-left:auto">bản 23</small>
+    <strong>Bảng giá đẹp</strong><small style="color:var(--mute);margin-left:auto">bản 24</small>
   </header>
   <h1>Sắp xếp bảng giá PDF</h1>
-  <p class="lead">Chọn file PDF báo giá của công ty. App tự sắp lại thành bản gọn gàng, chữ to: có mục lục, ảnh rõ, giá và tình trạng hàng dễ nhìn, xem tốt trên điện thoại và máy tính.</p>
+  <div class="tabs" role="tablist" aria-label="Loại bảng giá">
+    <button type="button" role="tab" id="tabStd" aria-selected="true">Bảng giá thường<small>Gửi khách lẻ, cửa hàng</small></button>
+    <button type="button" role="tab" id="tabNpp" aria-selected="false">Bảng gửi nhà phân phối<small>Bản riêng, có chiết khấu</small></button>
+  </div>
+  <p class="lead npp">Bản riêng tông đen vàng gửi khách lớn: bìa ghi tên đối tác, trang chính sách chiết khấu ở đầu, mục lục, thẻ sản phẩm có giá sỉ, nút Gọi và Zalo ở mọi trang. Chọn file bảng giá PICOM (PDF) và ảnh đồng hồ như bình thường, rồi sửa tên đối tác, số điện thoại, chú thích ở bên dưới.</p>
+  <p class="lead std">Chọn file PDF báo giá của công ty. App tự sắp lại thành bản gọn gàng, chữ to: có mục lục, ảnh rõ, giá và tình trạng hàng dễ nhìn, xem tốt trên điện thoại và máy tính.</p>
 
   <div class="grid">
     <section>
@@ -106,7 +127,7 @@ select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 1
       <input type="file" id="file" accept="application/pdf,.pdf,image/*" multiple>
       <input type="file" id="fileAdd" accept="application/pdf,.pdf,image/*" multiple>
       <button class="dark hidden" id="addBtn" type="button" style="margin-top:10px">+ Thêm ảnh hoặc file PDF vào bản này</button>
-      <div class="panel hidden" id="imgEdit" style="margin-top:16px">
+      <div class="panel hidden std" id="imgEdit" style="margin-top:16px">
         <h2 style="font-size:18px;margin:0 0 2px">Ảnh sản phẩm đã thêm</h2>
         <p class="msg" style="margin:0 0 6px">Mỗi ảnh thành một thẻ sản phẩm giống hàng trong bảng giá. Ảnh tờ rơi có chữ thì app tự đọc tên, giá, tính năng; anh xem lại, sửa chỗ sai và chọn nhóm hàng.</p>
         <div id="imgList"></div>
@@ -141,14 +162,31 @@ select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 1
             <div class="row" id="jpgBtns" style="margin-top:8px"></div>
             <div class="thumbs" id="jpgThumbs"></div>
           </div>
-          <div class="filter">
+          <div class="npp">
+            <div class="nppHead"><h2>Thông tin gửi đối tác</h2><p>In ở bìa, chân mỗi trang và trang cuối. App tự nhớ cho lần sau.</p></div>
+            <label for="nName">Tên đối tác (dòng "Kính gửi")</label><input type="text" id="nName" placeholder="Ví dụ: Nguyễn Phước">
+            <label for="nPhone">Số điện thoại (nút Gọi)</label><input type="text" id="nPhone" inputmode="tel" placeholder="Ví dụ: 0878701888">
+            <label class="check"><input type="checkbox" id="nSame"> Số Zalo giống số điện thoại</label>
+            <div id="nZaloBox"><label for="nZalo">Số Zalo (nút Zalo)</label><input type="text" id="nZalo" inputmode="tel" placeholder="Ví dụ: 0857573888"></div>
+            <div class="row">
+              <div><label for="nCode">Mã tài liệu</label><input type="text" id="nCode" placeholder="PC-NPP-2612"></div>
+              <div><label for="nDate">Áp dụng từ</label><input type="text" id="nDate" placeholder="20/12/2026"></div>
+            </div>
+            <label for="nSub">Dòng dưới tiêu đề ở bìa</label><input type="text" id="nSub" placeholder="Sản phẩm PICOM chính hãng">
+            <div class="nppHead"><h2>Chính sách chiết khấu</h2><p>Mức cao nhất tô vàng. Xoá trắng cả 4 mức thì bỏ trang chiết khấu.</p></div>
+            <div id="nTiers"></div>
+            <div class="nppHead"><h2>Sản phẩm và chú thích</h2><p>Bấm vào nhóm để mở. Mỗi dòng chú thích là một gạch đầu dòng trong PDF. Bỏ dấu tích để ẩn sản phẩm khỏi bảng.</p></div>
+            <div id="nList"></div>
+            <button class="ghost small" id="nReset" type="button" style="width:100%">Khôi phục tên, chú thích, giá như file gốc</button>
+          </div>
+          <div class="filter std">
             <h2>Khổ giấy</h2>
             <div class="seg" role="radiogroup" style="margin-top:8px">
               <label><input type="radio" name="fSize" id="zPhone" value="phone" checked><span>Điện thoại (chữ to)</span></label>
               <label><input type="radio" name="fSize" id="zA4" value="a4"><span>A4 (để in)</span></label>
             </div>
           </div>
-          <div class="filter">
+          <div class="filter std">
             <h2>Lọc trước khi tải</h2>
             <p class="msg" style="margin:0 0 6px">Chỉ những sản phẩm khớp bộ lọc mới có trong file PDF.</p>
             <label for="fQ">Tìm theo tên</label><input type="text" id="fQ" placeholder="Ví dụ: 20.000mah, type c, tai nghe">
@@ -172,7 +210,7 @@ select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 1
             <button class="primary" id="hSave" type="button" style="width:100%;margin-top:12px">Lưu vào lịch sử</button>
             <p class="msg" id="hSaveMsg"></p>
           </div>
-          <div class="filter" id="hUpdBox">
+          <div class="filter std" id="hUpdBox">
             <h2>Cập nhật vào bản đã lưu</h2>
             <p class="msg" style="margin:0 0 6px">Dùng khi có file giá mới: app thêm hàng mới, đổi giá, báo hết hàng so với bản đã lưu.</p>
             <label for="hBase">Chọn bản đã lưu</label>
@@ -180,7 +218,7 @@ select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 1
             <button class="dark" id="hUpd" type="button" style="margin-top:12px">Cập nhật giá và hàng</button>
             <div class="sum hidden" id="hSum"></div>
           </div>
-          <details>
+          <details class="std">
             <summary>Sửa tiêu đề, số điện thoại, Zalo, ngày</summary>
             <label for="oTitle">Tiêu đề</label><input type="text" id="oTitle">
             <label for="oSub">Dòng giới thiệu</label><input type="text" id="oSub">
@@ -218,12 +256,14 @@ select{width:100%;font:16px "Be Vietnam Pro",system-ui,sans-serif;padding:11px 1
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="fonts.js?v=23"></script>
-<script src="parse.js?v=23"></script>
-<script src="build.js?v=23"></script>
-<script src="logo.js?v=23"></script>
-<script src="history.js?v=23"></script>
-<script src="ocr.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="fonts.js?v=24"></script>
+<script src="parse.js?v=24"></script>
+<script src="build.js?v=24"></script>
+<script src="logo.js?v=24"></script>
+<script src="history.js?v=24"></script>
+<script src="ocr.js?v=24"></script>
+<script src="npp-logo.js?v=24"></script>
+<script src="npp.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
