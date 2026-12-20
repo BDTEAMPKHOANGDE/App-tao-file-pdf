@@ -23,8 +23,88 @@
     contact: $('oContact').value.trim(), newPage: $('oNew').checked, wm: $('oWm').checked,
     size: $('zA4').checked ? 'a4' : 'phone',
     q: $('fQ').value, status: (document.querySelector('input[name=fSt]:checked') || {}).value || 'all',
-    only: (() => { const b = [...document.querySelectorAll('#fSec input')]; return b.every(x => x.checked) ? null : b.filter(x => x.checked).map(x => x.value); })()
+    only: (() => { const b = [...document.querySelectorAll('#fSec input')]; return b.every(x => x.checked) ? null : b.filter(x => x.checked).map(x => x.value); })(),
+    npp: nppOpts()
   });
+
+  // ---- Bảng gửi nhà phân phối (bản riêng, có chiết khấu) ----
+  let mode = (() => { try { return localStorage.getItem('bgd-mode') === 'npp' ? 'npp' : 'std'; } catch (e) { return 'std'; } })();
+  const NPP_KEYS = ['nName', 'nPhone', 'nZalo', 'nCode', 'nDate', 'nSub'];
+  const TIERS0 = [[5, 8], [10, 10], [50, 14], [100, 17]];
+  const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return { date: `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`, code: `PC-NPP-${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}` }; };
+  function nppOpts() {
+    const v = k => ($(k) ? $(k).value.trim() : '');
+    const tiers = [...document.querySelectorAll('#nTiers .tier')].map(r => [...r.querySelectorAll('input')].map(i => Number(i.value.replace(',', '.')) || 0));
+    return { partner: v('nName'), phone: v('nPhone'), zalo: $('nSame') && $('nSame').checked ? v('nPhone') : v('nZalo'), same: !!($('nSame') && $('nSame').checked),
+      code: v('nCode'), date: v('nDate'), sub: v('nSub'), tiers };
+  }
+  function nppFill(o) {
+    const t0 = today();
+    o = { phone: '0878701888', zalo: '0857573888', code: t0.code, date: t0.date, sub: 'Sản phẩm PICOM chính hãng', tiers: TIERS0, ...o };
+    $('nName').value = o.partner || ''; $('nPhone').value = o.phone || ''; $('nZalo').value = o.zalo || '';
+    $('nCode').value = o.code || ''; $('nDate').value = o.date || ''; $('nSub').value = o.sub || '';
+    $('nSame').checked = !!o.same || (!!o.phone && o.phone === o.zalo); show('nZaloBox', !$('nSame').checked);
+    const box = $('nTiers'); box.textContent = '';
+    for (let i = 0; i < 4; i++) {
+      const t = (o.tiers || [])[i] || ['', ''], r = document.createElement('div'); r.className = 'tier';
+      const a = document.createElement('input'), b = document.createElement('input');
+      [a, b].forEach(x => { x.type = 'text'; x.inputMode = 'decimal'; x.addEventListener('input', nppChanged); });
+      a.value = t[0] || ''; b.value = t[1] || ''; a.setAttribute('aria-label', 'Doanh số mức ' + (i + 1)); b.setAttribute('aria-label', 'Chiết khấu mức ' + (i + 1));
+      r.append('Trên', a, 'triệu', b, '%'); box.append(r);
+    }
+  }
+  function nppSaveText() { try { localStorage.setItem('bgd-npp', JSON.stringify(nppOpts())); } catch (e) {} }
+  function nppChanged() { nppSaveText(); if (mode === 'npp') changed(); }
+  try { nppFill(JSON.parse(localStorage.getItem('bgd-npp') || '{}')); } catch (e) { nppFill({}); }
+  // chỗ anh sửa từng sản phẩm: nhớ trên máy (theo tên sản phẩm) và lưu kèm bản trong lịch sử
+  let nEdits = (() => { try { return JSON.parse(localStorage.getItem('bgd-npp-items') || '{}'); } catch (e) { return {}; } })();
+  const nppEdits = () => { if (data && data.npp) for (const k in data.npp) if (!(k in nEdits)) nEdits[k] = data.npp[k]; return nEdits; };
+  function nppEdit(key, patch) {
+    nEdits[key] = { ...(nEdits[key] || {}), ...patch };
+    if (data) data.npp = { ...(data.npp || {}), [key]: nEdits[key] };
+    try { localStorage.setItem('bgd-npp-items', JSON.stringify(nEdits)); } catch (e) {}
+    changed();
+  }
+  let nSig = '';
+  function renderNpp(force) {
+    if (!data) return;
+    const m = NppBuilder.model(data, nppEdits());
+    const sig = m.groups.map(g => g.name + ':' + g.items.map(p => p.key).join(',')).join('|');
+    if (!force && sig === nSig) return; nSig = sig;
+    const box = $('nList'), open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.g)); box.textContent = '';
+    for (const g of m.groups) {
+      const wrapG = document.createElement('div'); wrapG.className = 'ngrp';
+      const det = document.createElement('details'); det.dataset.g = g.name; det.open = open.has(g.name);
+      const sum = document.createElement('summary'); sum.textContent = `${g.name} (${g.items.length})`; det.append(sum);
+      for (const p of g.items) {
+        const row = document.createElement('div'); row.className = 'nrow' + (p.hide ? ' off' : '');
+        const th = document.createElement('img'); th.alt = ''; th.loading = 'lazy'; if (p.pics[0]) th.src = p.pics[0].url;
+        const f = document.createElement('div'); f.className = 'ifields';
+        const on = document.createElement('label'); on.className = 'check'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !p.hide;
+        on.append(cb, ' Có trong bảng'); f.append(on);
+        const field = (lab, el, val, fn) => { const l = document.createElement('label'); l.textContent = lab; el.value = val; el.addEventListener('input', () => fn(el.value)); f.append(l, el); return el; };
+        const inp = () => { const i = document.createElement('input'); i.type = 'text'; return i; };
+        field('Loại (chữ nhỏ màu vàng)', inp(), p.cat, v => nppEdit(p.key, { cat: v.trim() }));
+        field('Tên sản phẩm', inp(), p.code, v => nppEdit(p.key, { code: v.trim() }));
+        const ta = document.createElement('textarea'); ta.rows = Math.max(3, p.specs.length + 1);
+        field('Chú thích (mỗi dòng một ý)', ta, p.specs.join('\n'), v => nppEdit(p.key, { specs: v.split('\n').map(x => x.trim()).filter(Boolean) }));
+        if (p.watch) {
+          field('Màu sắc', inp(), p.colors, v => nppEdit(p.key, { colors: v.trim() }));
+          field('Bộ sản phẩm gồm', inp(), p.pack, v => nppEdit(p.key, { pack: v.trim() }));
+        }
+        if (p.variants.length === 1) { const pr = inp(); pr.inputMode = 'numeric'; field('Giá sỉ', pr, p.variants[0].price, v => nppEdit(p.key, { price: v.trim() })); }
+        cb.addEventListener('change', () => { row.classList.toggle('off', !cb.checked); nppEdit(p.key, { hide: !cb.checked }); });
+        row.append(th, f); det.append(row);
+      }
+      wrapG.append(det); box.append(wrapG);
+    }
+  }
+  function setMode(m) {
+    mode = m; document.body.classList.toggle('npp', m === 'npp');
+    $('tabStd').setAttribute('aria-selected', m === 'std'); $('tabNpp').setAttribute('aria-selected', m === 'npp');
+    try { localStorage.setItem('bgd-mode', m); } catch (e) {}
+    if (data) { if (m === 'npp') renderNpp(); clearTimeout(timer); rebuild(); }
+  }
   const short = n => n.replace(/\s*(WK\s*)?CHÍNH\s*HÃNG\s*$/i, '').trim() || n;
   function fillSections() {
     const box = $('fSec'); box.textContent = '';
@@ -260,7 +340,8 @@
   async function rebuild() {
     const o = opts();
     const wm = o.wm ? await markAll(data) : null;
-    out = QuoteBuilder.build(data, { ...o, wm });
+    if (mode === 'npp') { renderNpp(); out = await NppBuilder.build(NppBuilder.model(data, nppEdits()), { ...o.npp, wm }); }
+    else out = QuoteBuilder.build(data, { ...o, wm });
     const nf = !out.products && !out.sections;
     $('save').disabled = nf;
     if (nf) { $('sP').textContent = 0; $('sS').textContent = 0; $('sG').textContent = 0; $('pages').innerHTML = ''; show('empty', true); $('empty').textContent = 'Không có sản phẩm nào khớp bộ lọc.'; $('pvH').textContent = 'Xem trước'; return; }
@@ -296,7 +377,12 @@
 
   // Cách 2: đưa file PDF lên kho của trang rồi cho một liên kết để mở. iPhone mở PDF ở ngoài, có nút Chia sẻ.
   let openUrl = '', openFor = null, openId = '';
-  const pdfName = () => { const o = opts(); return fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf'; };
+  const plain = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[\\/:*?"<>|]/g, '').trim();
+  const pdfName = () => {
+    const o = opts();
+    if (mode === 'npp') return 'Bang gia Nha phan phoi PICOM' + (o.npp.partner ? ' - ' + plain(o.npp.partner) : '') + '.pdf';
+    return fileName + (o.q || o.status !== 'all' || o.only ? ' - da loc' : '') + ' - ban dep.pdf';
+  };
   // Cách của trình duyệt thường (Safari, Chrome): bảng Chia sẻ của máy, hoặc tải trực tiếp
   async function shareOrDownload() {
     const msg = $('saveMsg'), name = pdfName();
@@ -492,6 +578,8 @@
     const o = e.opts || {};
     const map = { oTitle: 'title', oSub: 'subtitle', oNote: 'note', oDate: 'date', oPhone: 'phone', oZalo: 'zalo', oContact: 'contact' };
     for (const k in map) if (o[map[k]] != null) $(k).value = o[map[k]];
+    if (o.npp) { nppFill(o.npp); nppSaveText(); }
+    nSig = '';
     $('dropT').textContent = m.name; $('dropS').textContent = 'Mở từ lịch sử · bấm để chọn file khác';
     show('work', true); show('prog', false); show('done', true); show('addBtn', true); renderImgEdit();
     fillSections(); $('hName').value = m.name; show('hSum', false);
@@ -554,5 +642,17 @@
     $('fQ').value = ''; $('fAll').checked = true;
     document.querySelectorAll('#fSec input').forEach(x => x.checked = true); changed();
   });
+  $('tabStd').addEventListener('click', () => setMode('std'));
+  $('tabNpp').addEventListener('click', () => setMode('npp'));
+  NPP_KEYS.forEach(id => $(id).addEventListener('input', nppChanged));
+  $('nSame').addEventListener('change', () => { show('nZaloBox', !$('nSame').checked); nppChanged(); });
+  $('nReset').addEventListener('click', () => {
+    if (!data) return;
+    const m = NppBuilder.model(data, {});
+    for (const g of m.groups) for (const p of g.items) { delete nEdits[p.key]; if (data.npp) delete data.npp[p.key]; }
+    try { localStorage.setItem('bgd-npp-items', JSON.stringify(nEdits)); } catch (e) {}
+    renderNpp(true); changed();
+  });
+  setMode(mode);
   window.__handle = handle;
 }

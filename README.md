@@ -33,6 +33,23 @@ Mỗi trang PDF có nút **Gọi điện** và **Zalo**, khách bấm là liên 
 
 Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng file thông minh**, bấm vào là tới trang hướng dẫn khách cách dùng file: mục lục, thanh thư mục, nhãn màu, nút Gọi và Zalo. File hướng dẫn riêng để gửi kèm: [`vi-du/huong-dan-su-dung-file.pdf`](vi-du/huong-dan-su-dung-file.pdf).
 
+## Bảng gửi nhà phân phối
+
+Ở đầu app có 2 thẻ: **Bảng giá thường** và **Bảng gửi nhà phân phối**. Thẻ thứ hai dựng bản riêng tông đen vàng để gửi khách lớn (đại lý, nhà phân phối):
+
+- Bìa có dấu **Bản riêng · Bảo mật**, dòng **Kính gửi** tên đối tác, ô vàng "Chiết khấu lên tới …%", mã tài liệu, ngày áp dụng, danh mục nhóm hàng, nút Gọi và Zalo.
+- Trang **Chính sách chiết khấu đại lý** (4 mức theo doanh số, mức cao nhất tô vàng, có ví dụ cách tính), trang **Mục lục** bấm được.
+- Mỗi trang sản phẩm: thanh nhóm hàng, thẻ sản phẩm có ảnh, tên, chú thích, **giá sỉ**; đồng hồ định vị mỗi chiếc một trang với đủ ảnh, màu sắc, tính năng, nhãn VAT.
+- Chân mỗi trang ghi "Tài liệu dành riêng cho [tên đối tác] · Vui lòng không chia sẻ". Trang cuối cảm ơn đối tác.
+
+Cách dùng: bấm thẻ **Bảng gửi nhà phân phối**, chọn file bảng giá (ví dụ Bảng sỉ PICOM) và ảnh tờ rơi đồng hồ như bình thường. Sau đó sửa ngay trên app:
+
+- **Tên đối tác**, **số điện thoại**, **số Zalo** (tích "Số Zalo giống số điện thoại" nếu dùng 1 số), mã tài liệu, ngày áp dụng, dòng dưới tiêu đề ở bìa.
+- **4 mức chiết khấu** (doanh số trên … triệu, chiết khấu … %). Xoá trắng cả 4 mức thì file không có trang chiết khấu.
+- **Từng sản phẩm**: loại, tên, chú thích (mỗi dòng một ý), giá sỉ, màu sắc và bộ sản phẩm (đồng hồ), bỏ tích để ẩn sản phẩm. Nút **Khôi phục…** đưa về như file gốc.
+
+App tự nhớ những gì đã sửa trên máy này; bấm **Lưu vào lịch sử** để lưu kèm bản đó. Tải, gửi Zalo, xuất JPG dùng chung các nút như bảng giá thường.
+
 ## Lịch sử và cập nhật giá
 
 - Sau khi tạo xong, bấm **Lưu vào lịch sử**: đặt tên, chọn thư mục (hoặc **+ Tạo thư mục mới…**), bấm Lưu.
@@ -66,6 +83,8 @@ Thư mục [`vi-du/`](vi-du/):
 | `ocr.js` | Đọc chữ trong ảnh tờ rơi (Tesseract.js, tải từ jsDelivr khi cần), tách ảnh sản phẩm |
 | `history.js` | Lưu lịch sử, thư mục trên máy, so giá bản mới với bản cũ |
 | `fonts.js` | Phông chữ tiếng Việt nhúng vào PDF |
+| `npp.js` | Dựng bảng gửi nhà phân phối (bản riêng đen vàng, có chiết khấu) |
+| `npp-logo.js` | Logo PICOM cho bảng gửi nhà phân phối |
 
 App dùng thư viện pdf.js, jsPDF và JSZip tải từ cdnjs, bộ đọc chữ Tesseract.js tải từ jsDelivr, nên cần có mạng khi mở.
 
