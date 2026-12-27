@@ -144,21 +144,24 @@ window.NppBuilder = (() => {
     }
     return cache.get(k);
   }
-  function coverJpg() {
-    if (!cache.has('cover')) {
+  function coverJpg(flat) {
+    const key = flat ? 'coverF' : 'cover';
+    if (!cache.has(key)) {
       const s = 6, c = canvas(W * s, H * s), x = c.getContext('2d');
-      x.fillStyle = '#08080a'; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = flat ? '#0d0c0e' : '#08080a'; x.fillRect(0, 0, c.width, c.height);
+      if (!flat) {
       // radial-gradient(120% 70% at 85% 0%, #3a2c10, #141210 42%, #08080a)
       const rx = 1.2 * c.width, ry = 0.7 * c.height;
       x.save(); x.translate(0.85 * c.width, 0); x.scale(1, ry / rx);
       const gr = x.createRadialGradient(0, 0, 0, 0, 0, rx);
       gr.addColorStop(0, '#3a2c10'); gr.addColorStop(0.42, '#141210'); gr.addColorStop(1, '#08080a');
       x.fillStyle = gr; x.fillRect(-rx * 2, -rx * 2, rx * 4, rx * 4); x.restore();
+      }
       const ring = (r, lw, a) => { x.beginPath(); x.arc(105 * s, 105 * s, r * s, 0, 7); x.lineWidth = lw * s; x.strokeStyle = `rgba(224,180,86,${a})`; x.stroke(); };
       ring(45 - 0.175, 0.35, 0.25); ring(36 - 0.125, 0.25, 0.14);
-      cache.set('cover', c.toDataURL('image/jpeg', 0.9));
+      cache.set(key, c.toDataURL('image/jpeg', 0.9));
     }
-    return cache.get('cover');
+    return cache.get(key);
   }
   const loadImg = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   async function logoPng(which, color, hpx) {
@@ -203,6 +206,83 @@ window.NppBuilder = (() => {
     return cache.get(k);
   }
 
+  // Ảnh sản phẩm cho kiểu "ảnh to": đưa nền xám/kem về trắng, cắt sát sản phẩm, mép mờ dần về trắng
+  const LV = new Map();
+  async function level(pic) {
+    if (LV.has(pic.url)) return LV.get(pic.url);
+    let r = pic;
+    try {
+      const im = await loadImg(pic.url);
+      // bỏ dải màu đậm mỏng sát mép (vạch đỏ, chữ quảng cáo bị cắt dở của ảnh gốc)
+      const W0 = im.naturalWidth, H0 = im.naturalHeight, c0 = canvas(W0, H0), x0 = c0.getContext('2d', { willReadFrequently: true });
+      x0.fillStyle = '#fff'; x0.fillRect(0, 0, W0, H0); x0.drawImage(im, 0, 0);
+      const d0 = x0.getImageData(0, 0, W0, H0).data, rs = new Float32Array(H0), cs = new Float32Array(W0);
+      for (let k = 0, i = 0; k < W0 * H0; k++, i += 4) {
+        if (Math.max(d0[i], d0[i + 1], d0[i + 2]) - Math.min(d0[i], d0[i + 1], d0[i + 2]) > 70) { rs[(k / W0) | 0] += 1 / W0; cs[k % W0] += 1 / H0; }
+      }
+      const edge = (prof, n, rev) => {
+        const at = k => prof[rev ? n - 1 - k : k];
+        let st = -1; for (let k = 0; k <= n * 0.05; k++) if (at(k) > 0.2) { st = k; break; }
+        if (st < 0) return 0;
+        let k = st; while (k < n && at(k) > 0.2) k++;
+        return k - st > n * 0.06 ? 0 : k + 3;
+      };
+      const tT = edge(rs, H0, false), tB = H0 - edge(rs, H0, true), tL = edge(cs, W0, false), tR = W0 - edge(cs, W0, true);
+      const Wd = Math.max(1, tR - tL), Hd = Math.max(1, tB - tT);
+      const c = canvas(Wd, Hd), x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(c0, tL, tT, Wd, Hd, 0, 0, Wd, Hd); c0.width = c0.height = 0;
+      const d = x.getImageData(0, 0, Wd, Hd), a = d.data;
+      // màu nền = phân vị 60 của dải mép 6 điểm ảnh
+      const ch = [[], [], []], B = Math.min(6, Math.floor(Math.min(Wd, Hd) / 4));
+      for (let yy = 0; yy < Hd; yy++) for (let xx = 0; xx < Wd; xx++) {
+        if (yy >= B && yy < Hd - B && xx >= B && xx < Wd - B) { xx = Wd - B - 1; continue; }
+        const i = (yy * Wd + xx) * 4; ch[0].push(a[i]); ch[1].push(a[i + 1]); ch[2].push(a[i + 2]);
+      }
+      const bg = ch.map(v => { v.sort((p, q) => p - q); return Math.max(v[Math.floor(v.length * 0.6)] || 255, 120); });
+      const lut = bg.map(b => { const t = new Uint8ClampedArray(256); for (let k = 0; k < 256; k++) t[k] = k * 255 / b; return t; });
+      const colP = new Float32Array(Wd), rowP = new Float32Array(Hd), ink = new Uint8Array(Wd * Hd);
+      for (let k = 0, i = 0; k < Wd * Hd; k++, i += 4) {
+        a[i] = lut[0][a[i]]; a[i + 1] = lut[1][a[i + 1]]; a[i + 2] = lut[2][a[i + 2]];
+        const yy = (k / Wd) | 0, xx = k - yy * Wd;
+        if (Math.min(a[i], a[i + 1], a[i + 2]) < 200 && !(yy > Hd * 0.9 && xx > Wd * 0.55)) { ink[k] = 1; colP[xx]++; }
+      }
+      const seg = (prof, n, tot) => {
+        const parts = []; for (let k = 0; k < n; k++) if (prof[k] / tot > 0.01) { const L = parts[parts.length - 1]; if (L && k - L[1] <= n * 0.025) L[1] = k; else parts.push([k, k]); }
+        if (!parts.length) return null;
+        const mass = parts.map(([p, q]) => { let s2 = 0; for (let k = p; k <= q; k++) s2 += prof[k]; return s2; }), all = mass.reduce((p, q) => p + q, 0);
+        const keep = parts.filter((_, i) => mass[i] > all * 0.06); return keep.length ? [keep[0][0], keep[keep.length - 1][1]] : null;
+      };
+      const cols = seg(colP, Wd, Hd);
+      let out = [0, 0, Wd, Hd];
+      if (cols) {
+        for (let k = 0; k < Wd * Hd; k++) if (ink[k]) { const xx = k % Wd; if (xx >= cols[0] && xx <= cols[1]) rowP[(k / Wd) | 0]++; }
+        const rows = seg(rowP, Hd, Wd);
+        if (rows) { const py = Hd * 0.04, px = Wd * 0.04; out = [Math.max(cols[0] - px, 0) | 0, Math.max(rows[0] - py, 0) | 0, Math.min(cols[1] + px, Wd) | 0, Math.min(rows[1] + py, Hd) | 0]; }
+      }
+      x.putImageData(d, 0, 0);
+      const w2 = Math.max(1, out[2] - out[0]), h2 = Math.max(1, out[3] - out[1]);
+      const c2 = canvas(w2, h2), x2 = c2.getContext('2d', { willReadFrequently: true });
+      x2.drawImage(c, out[0], out[1], w2, h2, 0, 0, w2, h2);
+      const e = x2.getImageData(0, 0, w2, h2), b2 = e.data, fy = h2 * 0.07, fx = w2 * 0.07;
+      for (let yy = 0; yy < h2; yy++) for (let xx = 0; xx < w2; xx++) {
+        const mm = Math.min(1, Math.min(yy, h2 - 1 - yy) / fy, Math.min(xx, w2 - 1 - xx) / fx);
+        if (mm >= 1) continue;
+        const i = (yy * w2 + xx) * 4; for (let q = 0; q < 3; q++) b2[i + q] = b2[i + q] * mm + 255 * (1 - mm);
+      }
+      x2.putImageData(e, 0, 0);
+      r = { url: c2.toDataURL('image/jpeg', 0.93), w: w2, h: h2 };
+      c.width = c.height = c2.width = c2.height = 0;
+    } catch (e) { r = pic; }
+    LV.set(pic.url, r);
+    return r;
+  }
+  // ảnh cần làm sạch cho kiểu "ảnh to" (bỏ đồng hồ: ảnh chụp thật giữ nguyên)
+  async function levelAll(m) {
+    const map = new Map();
+    for (const g of m.groups) for (const p of g.items) if (!p.hide && !p.watch && p.pics[0]) map.set(p.pics[0].url, await level(p.pics[0]));
+    return map;
+  }
+
   async function build(m, opt) {
     opt = opt || {};
     if (document.fonts && document.fonts.load) {
@@ -224,6 +304,8 @@ window.NppBuilder = (() => {
     const tiers = (opt.tiers || []).filter(t => t && +t[0] > 0 && +t[1] > 0).map(t => [+t[0], +t[1]]).sort((a, b) => a[0] - b[0]);
     const maxCk = tiers.length ? Math.max(...tiers.map(t => t[1])) : 0;
     const U = u => (opt.wm && opt.wm.get(u)) || u;
+    const V2 = opt.style !== 'v1', GOLD = '#e2b45a';
+    const P = pic => (opt.lv && opt.lv.get(pic.url)) || pic;
 
     const groups = m.groups.map(g => ({ ...g, items: g.items.filter(p => !p.hide) })).filter(g => g.items.length);
     const total = groups.reduce((n, g) => n + g.items.length, 0);
@@ -271,10 +353,12 @@ window.NppBuilder = (() => {
       if (bg) { doc.setFillColor(...rgb(bg)); doc.roundedRect(x, y, w, h, r, r, 'FD'); } else doc.roundedRect(x, y, w, h, r, r, 'S');
     };
     const clipR = (x, y, w, h, r, fn) => { doc.saveGraphicsState(); doc.roundedRect(x, y, w, h, r, r, null); doc.clip(); doc.discardPath(); fn(); doc.restoreGraphicsState(); };
-    const gold = (x, y, w, h, r) => clipR(x, y, w, h, r, () => img(goldJpg(w, h), x, y, w, h));
+    // kiểu mới dùng màu vàng đều (iPhone hiện màu chuyển bị vệt đen)
+    const gold = (x, y, w, h, r) => V2 ? fill(GOLD, x, y, w, h, r) : clipR(x, y, w, h, r, () => img(goldJpg(w, h), x, y, w, h));
     const icon = (name, col, x, y, s, bg) => img(iconPng(name, col, bg || C.blk), x, y, s, s);
     // ảnh vừa khung (contain) hoặc phủ kín khung (cover, có bo góc)
     function picIn(p, x, y, w, h, mode, r) {
+      p = P(p);
       const u = U(p.url), pr = (p.w || 1) / (p.h || 1), br = w / h;
       if (mode === 'cover') {
         let iw = w, ih = h; if (pr > br) iw = h * pr; else ih = w / pr;
@@ -288,7 +372,7 @@ window.NppBuilder = (() => {
     const chev = (x, ym, sz, dir, col) => { doc.setDrawColor(...rgb(col)); doc.setLineWidth(sz * 0.16); doc.setLineCap('round'); doc.setLineJoin('round'); const a = sz * 0.28 * dir; doc.lines([[a, sz * 0.32], [-a, sz * 0.32]], x, ym - sz * 0.32, [1, 1], 'S', false); doc.setLineCap('butt'); doc.setLineJoin('miter'); };
     const link = (x, y, w, h, target) => { if (typeof target === 'number') doc.link(x, y, w, h, { pageNumber: target }); else if (target) doc.link(x, y, w, h, { url: target }); };
 
-    const ic = { icon: await logoPng('icon', C.g2, 240), word: await logoPng('word', C.g2, 120) };
+    const ic = { icon: await logoPng('icon', C.g2, 240), word: await logoPng('word', C.g2, 120), mark: await logoPng('icon', '#b38732', 160) };
     const hdLogo = window.BRAND_LOGO ? { url: BRAND_LOGO.gold, r: 1 / BRAND_LOGO.ratio } : null;
 
     // ---- đầu trang: logo, tên tài liệu, thanh nhóm hàng ----
@@ -363,7 +447,7 @@ window.NppBuilder = (() => {
         if (p.watch) { pages.push(cur = { kind: 'prod', blocks: [{ g, items: [p], first: i === 0 }], full: true }); cur = null; return; }
         const need = (i === 0 ? GH1 : 0) + ROW + RGAP;
         const cont = cur && cur.blocks[cur.blocks.length - 1].g === g;
-        if (!cur || cur.full || cur.rows >= 3 || cur.y + need > YMAX || (i > 0 && !cont)) {
+        if (!cur || cur.full || cur.rows >= (V2 ? 2 : 3) || (!V2 && cur.y + need > YMAX) || (i > 0 && !cont)) {
           pages.push(cur = { kind: 'prod', blocks: [], rows: 0, y: Y0 + (i === 0 ? 0 : GH2) });
         }
         let b = cur.blocks[cur.blocks.length - 1];
@@ -441,6 +525,67 @@ window.NppBuilder = (() => {
       doc.setDrawColor(...rgb('#efeae0')); doc.setLineWidth(0.25); doc.line(tx, prY - 1.6, tx + tW, prY - 1.6);
       priceBlock(p, tx, prY, tW);
     }
+    // thẻ kiểu mới: ảnh to trên nền trắng, thông tin trên nền tối, ô giá vàng
+    function card2(p, y, h) {
+      const x = M - 1, w = W - 2 * (M - 1), pd = 3.6, pw = 34;
+      const tW = w - 2 * pd - pw - 3;
+      const nm = wrap(p.code || '', 'B', 15, tW).slice(0, 2);
+      const specs = []; let sh = 0;
+      for (const sp of p.specs) { const l = wrap(sp, 'R', 7.4, tW - 2.8); specs.push(l); sh += l.length * 7.4 * PT * 1.3 + 0.8; }
+      const one = p.variants.length === 1;
+      const prH = one ? 0 : 5.8 * PT * 1.25 + p.variants.length * 9.5 * PT * 1.3 + 4;
+      let infH = 3 + 6.6 * PT * 1.25 + 0.6 + nm.length * 15 * PT * 1.1 + (specs.length ? 1.8 + sh - 0.8 : 0) + 3.4;
+      infH = Math.max(infH, prH + 6.4, 24);
+      infH = Math.min(infH, h * 0.55);
+      const sH = h - infH;
+      clipR(x, y, w, h, 3.5, () => {
+        fill('#18171b', x, y, w, h);
+        fill(C.white, x, y, w, sH);
+        if (p.pics[0]) picIn(p.pics[0], x + 6, y + 4, w - 12, sH - 9, 'contain');
+        fill(C.g2, x, y + sH, w, 0.5);
+      });
+      box(null, '#3a342a', 0.3, x, y, w, h, 3.5);
+      // số thứ tự và dấu PICOM
+      const t = pad2(p.n), tw1 = tw(t, 'B', 8) + 4, th1 = 8 * PT * 1.25 + 1.4;
+      fill(C.blk, x + 3, y + 3, tw1, th1, 1.6); T(t, x + 5, y + 3.7, { size: 8, w: 'B', c: C.g1 });
+      const mk = 6 * ic.mark.r; img(ic.mark.url, x + w - 3 - mk, y + 2.6, mk, 6);
+      // chữ
+      let ty = y + sH + 0.5 + 3; const tx = x + pd;
+      T(p.cat || '', tx, ty, { size: 6.6, w: 'B', c: C.g2, ls: 0.08 }); ty += 6.6 * PT * 1.25 + 0.6;
+      nm.forEach(l => { T(l, tx, ty, { size: 15, w: 'B', c: C.white, lh: 1.1 }); ty += 15 * PT * 1.1; });
+      ty += 1.8;
+      const lh = 7.4 * PT * 1.3, maxY = y + h - 2.5;
+      for (const l of specs) {
+        if (ty + l.length * lh > maxY) break;
+        doc.setFillColor(...rgb(C.g2)); doc.circle(tx + 0.65, ty + lh / 2, 0.65, 'F');
+        l.forEach((q, i) => T(q, tx + 2.8, ty + i * lh, { size: 7.4, c: '#e3ddd0', lh: 1.3 }));
+        ty += l.length * lh + 0.8;
+      }
+      // ô giá
+      const bx = x + w - pd - pw, by = y + sH + 0.5 + 3, bh = h - sH - 0.5 - 3 - 3.4;
+      fill(GOLD, bx, by, pw, bh, 2.6);
+      if (one) {
+        const n = toNum(p.variants[0].price), lab = 6.4 * PT * 1.25, ps = 19, blkH = lab + 0.6 + ps * PT * 1.05;
+        const yy = by + (bh - blkH) / 2;
+        T('GIÁ SỈ', bx + pw / 2, yy, { size: 6.4, w: 'B', c: C.dark2, ls: 0.16, align: 'center' });
+        if (n != null) {
+          let fs2 = ps; while (fs2 > 12 && tw(fmtN(n), 'B', fs2) + tw('đ', 'B', fs2 * 0.53) + 1 > pw - 3) fs2 -= 0.5;
+          const a1 = tw(fmtN(n), 'B', fs2), a2 = tw('đ', 'B', fs2 * 0.53), sx = bx + (pw - a1 - a2 - 0.5) / 2;
+          T(fmtN(n), sx, yy + lab + 0.6, { size: fs2, w: 'B', c: C.dark2, lh: 1.05 });
+          T('đ', sx + a1 + 0.5, yy + lab + 0.6 + fs2 * PT * 0.36, { size: fs2 * 0.53, w: 'B', c: C.dark2 });
+        } else T(p.variants[0].price || 'Liên hệ', bx + pw / 2, yy + lab + 0.6, { size: 11, w: 'B', c: C.dark2, align: 'center', lh: 1.6 });
+        if (p.variants[0].out) T('Hết hàng', bx + pw / 2, by + bh - 4, { size: 6.4, w: 'B', c: '#7f1d1d', align: 'center' });
+      } else {
+        const rh = 9.5 * PT * 1.3; let yy = by + (bh - prH + 4) / 2;
+        T('GIÁ SỈ', bx + pw / 2, yy, { size: 5.8, w: 'B', c: C.dark2, ls: 0.16, align: 'center' }); yy += 5.8 * PT * 1.25;
+        p.variants.forEach(v => {
+          const n = toNum(v.price);
+          T(v.label || '—', bx + 2, yy + 0.6, { size: 6, c: '#4a3a14' });
+          T((n != null ? fmtN(n) : v.price || 'Liên hệ') + (v.out ? ' · hết' : ''), bx + pw - 2, yy, { size: 9.5, w: 'B', c: v.out ? '#7f1d1d' : C.dark2, align: 'right', lh: 1.3 });
+          yy += rh;
+        });
+      }
+    }
     function watchCard(p, y0, maxH) {
       const x = M, w = W - 2 * M, pd = 3.4, ix = x + pd, iw = w - 2 * pd;
       // đo trước để ảnh chính lấp đủ chỗ trống
@@ -500,28 +645,36 @@ window.NppBuilder = (() => {
       }
       return ch;
     }
-    function groupHead(g, first, y) {
+    function groupHead(g, first, y, dry) {
       const gi = groups.indexOf(g);
+      const L = V2 ? M - 1 : M, R = W - L, hs = V2 ? 13.5 : 12.5, cs = V2 ? 7 : 6.6;
+      const lineC = V2 ? C.g3 : C.ink, lw = V2 ? 0.4 : 0.5;
       if (first) {
-        T('NHÓM ' + (gi + 1), M, y + 3.4, { size: 5.8, w: 'B', c: C.g3, ls: 0.24 });
-        const nl = wrap(g.name, 'B', 12.5, W - 2 * M - tw(g.items.length + ' sản phẩm', 'R', 6.6) - 2);
-        const ty = y + 3.4 + 5.8 * PT * 1.25 + 0.5;
-        nl.slice(0, 2).forEach((l, i) => T(l, M, ty + i * 12.5 * PT * 1.15, { size: 12.5, w: 'B', lh: 1.15 }));
-        const by = ty + Math.min(2, nl.length) * 12.5 * PT * 1.15 + 2.2;
-        T(g.items.length + ' sản phẩm', W - M, by - 2.2 - 6.6 * PT * 1.25, { size: 6.6, c: C.mute, align: 'right' });
-        doc.setDrawColor(...rgb(C.ink)); doc.setLineWidth(0.5); doc.line(M, by, W - M, by);
-        return by + 0.25 + 2.6 - y;
+        const top = V2 ? 3.2 : 3.4;
+        const nl = wrap(g.name, 'B', hs, R - L - tw(g.items.length + ' sản phẩm', 'R', cs) - 2).slice(0, 2);
+        const ty = y + top + 5.8 * PT * 1.25 + 0.5;
+        const by = ty + nl.length * hs * PT * 1.15 + (V2 ? 2 : 2.2);
+        if (!dry) {
+          T('NHÓM ' + (gi + 1), L, y + top, { size: 5.8, w: 'B', c: V2 ? C.g2 : C.g3, ls: 0.24 });
+          nl.forEach((l, i) => T(l, L, ty + i * hs * PT * 1.15, { size: hs, w: 'B', c: V2 ? C.white : C.ink, lh: 1.15 }));
+          T(g.items.length + ' sản phẩm', R, by - 2.2 - cs * PT * 1.25, { size: cs, c: V2 ? C.sand : C.mute, align: 'right' });
+          doc.setDrawColor(...rgb(lineC)); doc.setLineWidth(lw); doc.line(L, by, R, by);
+        }
+        return by + lw / 2 + 2.6 - y;
       }
-      T(g.name, M, y + 3, { size: 9, w: 'B', c: '#4a463e', lh: 1.15 });
-      T('tiếp theo', W - M, y + 3 + 0.6, { size: 6.6, c: C.mute, align: 'right' });
-      const by = y + 3 + 9 * PT * 1.15 + 2.2;
-      doc.setDrawColor(...rgb(C.ink)); doc.setLineWidth(0.5); doc.line(M, by, W - M, by);
-      return by + 0.25 + 2.6 - y;
+      const top = V2 ? 2.6 : 3;
+      const by = y + top + 9 * PT * 1.15 + (V2 ? 1.6 : 2.2);
+      if (!dry) {
+        T(g.name, L, y + top, { size: 9, w: 'B', c: V2 ? C.cream : '#4a463e', lh: 1.15 });
+        T('tiếp theo', R, y + top + 0.6, { size: cs, c: V2 ? C.sand : C.mute, align: 'right' });
+        doc.setDrawColor(...rgb(lineC)); doc.setLineWidth(lw); doc.line(L, by, R, by);
+      }
+      return by + lw / 2 + 2.6 - y;
     }
 
     // ---- từng loại trang ----
     function cover() {
-      img(coverJpg(), 0, 0, W, H);
+      img(coverJpg(V2), 0, 0, W, H);
       const X = 8; let y = 9;
       let x = X;
       const ch = 11 + 1.4 + 3.8;
@@ -578,21 +731,22 @@ window.NppBuilder = (() => {
       const bH = (phone || zalo) ? 9.5 : 0;
       const fy = H - 8 - bH - (bH ? 3.5 : 0) - 6.6 * PT * 1.25 - 0.8 - 7.4 * PT * 1.25;
       // danh mục
-      y += 8;
+      y += V2 ? 9 : 8;
+      const cg = V2 ? 2.6 : 1.8, nb = V2 ? 5 : 4.2, nfs = V2 ? 7.4 : 6.4, bfs = V2 ? 8.6 : 7.4;
       const rows = Math.ceil(groups.length / 2), avail = fy - 4 - y - 5.8 * PT * 1.25 - 2.2;
-      const cellH = Math.max(5.2, Math.min(6.4 + 1.8 * 2 * 0.5 + 1.3, (avail - (rows - 1) * 1.8) / rows));
+      const cellH = Math.max(5.2, Math.min(V2 ? 11.4 : 7.4, (avail - (rows - 1) * cg) / rows));
       if (avail > 6) {
         T('DANH MỤC TRONG BẢNG GIÁ', X, y, { size: 5.8, w: 'S', c: C.dim, ls: 0.22 });
         y += 5.8 * PT * 1.25 + 2.2;
-        const cw2 = (W - 2 * X - 1.8) / 2;
+        const cw2 = (W - 2 * X - cg) / 2, ip = V2 ? 3 : 2.4;
         groups.forEach((g, i) => {
-          const cx = X + (i % 2) * (cw2 + 1.8), cy = y + Math.floor(i / 2) * (cellH + 1.8);
+          const cx = X + (i % 2) * (cw2 + cg), cy = y + Math.floor(i / 2) * (cellH + cg);
           if (cy + cellH > fy - 2) return;
-          box('#141311', '#34302a', 0.25, cx, cy, cw2, cellH, 2);
-          fill(C.title, cx + 2.4, cy + (cellH - 4.2) / 2, 4.2, 4.2, 1);
-          T(String(i + 1), cx + 2.4 + 2.1, cy + (cellH - 6.4 * PT * 1.25) / 2, { size: 6.4, w: 'B', c: C.dark2, align: 'center' });
-          T(g.short, cx + 2.4 + 4.2 + 2, cy + (cellH - 7.4 * PT * 1.25) / 2, { size: 7.4, w: 'S', c: C.white });
-          T(String(g.items.length), cx + cw2 - 2.4, cy + (cellH - 6.4 * PT * 1.25) / 2, { size: 6.4, c: C.dim, align: 'right' });
+          box(V2 ? '#141315' : '#141311', '#34302a', 0.25, cx, cy, cw2, cellH, 2);
+          fill(C.title, cx + ip, cy + (cellH - nb) / 2, nb, nb, 1);
+          T(String(i + 1), cx + ip + nb / 2, cy + (cellH - nfs * PT * 1.25) / 2, { size: nfs, w: 'B', c: C.dark2, align: 'center' });
+          T(g.short, cx + ip + nb + 2, cy + (cellH - bfs * PT * 1.25) / 2, { size: bfs, w: 'S', c: C.white });
+          T(String(g.items.length), cx + cw2 - ip, cy + (cellH - 6.4 * PT * 1.25) / 2, { size: 6.4, c: C.dim, align: 'right' });
           link(cx, cy, cw2, cellH, g.page);
         });
       }
@@ -606,28 +760,50 @@ window.NppBuilder = (() => {
       fill(C.blk, 0, 0, W, H);
       header('policy', true);
       let y = HD + 6;
+      const hasWatch = groups.some(g => g.items.some(p => p.watch));
       T('DÀNH CHO ĐẠI LÝ · NHÀ PHÂN PHỐI', M, y, { size: 6.2, w: 'B', c: C.g2, ls: 0.24 }); y += 6.2 * PT * 1.25 + 1.5;
       T('Chính sách', M, y, { size: 21, w: 'B', c: C.white, lh: 1.1 }); y += 21 * PT * 1.1;
       T('chiết khấu đại lý', M, y, { size: 21, w: 'B', c: C.title, lh: 1.1 }); y += 21 * PT * 1.1 + 2;
-      y += rich([['Áp dụng cho toàn bộ sản phẩm PICOM chính hãng: phụ kiện và đồng hồ định vị', 'R', C.sand]], M, y, W - 2 * M, 7.6, { lh: 1.3 });
+      y += rich([[hasWatch ? 'Áp dụng cho toàn bộ sản phẩm PICOM chính hãng: phụ kiện và đồng hồ định vị' : 'Áp dụng cho sản phẩm phụ kiện PICOM chính hãng', 'R', C.sand]], M, y, W - 2 * M, 7.6, { lh: 1.3 });
       y += 5.5;
+      // phần dưới: ví dụ, 4 giá trị, khẩu hiệu (kiểu mới chữ to hơn, đặt sát chân trang)
+      const n = tiers.length;
+      const exS = V2 ? 8.4 : 7.2, exP = V2 ? 3.6 : 2.6, viS = V2 ? 9 : 7.5, vtS = V2 ? 7.4 : 6.3, condS = V2 ? 6.6 : 5.8;
+      const ex = tiers[n <= 2 ? n - 1 : n - 2], sales = ex[0] * 1.2 * 1e6, get = sales * ex[1] / 100;
+      const segs = [['Doanh số ', 'R', '#d9d3c5'], [fmtN(sales) + ' đ', 'B', C.white], [` đạt mức trên ${fmtN(ex[0])} triệu, được chiết khấu `, 'R', '#d9d3c5'], [ex[1] + '%', 'B', C.white], [' = ', 'R', '#d9d3c5'], [fmtN(get) + ' đ', 'B', C.g1], ['.', 'R', '#d9d3c5']];
+      const lw = tw('Ví dụ', 'B', 6) + 3.6, tW = W - 2 * M - 2 * exP - lw - 3;
+      const eh = rich(segs, 0, 0, tW, exS, { lh: 1.45, measure: true }) + 2 * exP;
+      const vh = viS + 1.4 + 2 * vtS * PT * 1.3;
+      const sl = sloganPng('Cùng PICOM phát triển bền vững!'), slK = V2 ? 1.2 : 1;
+      const condT = 'Điều kiện và cách tính chiết khấu chi tiết, Quý đối tác vui lòng liên hệ trực tiếp với chúng tôi.';
+      const condH = rich([[condT, 'R', '#8a857a']], 0, 0, W - 2 * M, condS, { lh: 1.35, measure: true });
+      const exGap = V2 ? 5 : 1.9, vGap = V2 ? 6 : 5, sGap = V2 ? 6 : 4.5;
+      const botH = exGap + eh + vGap + vh + sGap + sl.h * slK + 1.5 + condH;
       // các mức chiết khấu: mức cao nhất tô vàng
-      const n = tiers.length, avail = FT_Y - 70 - y;
-      const th = Math.min(19, (avail - (n - 1) * 2.6 - 3) / n), topH = th + 3;
+      const gap = V2 ? 5 : 2.6;
+      let th, topH, ty0;
+      if (V2) {
+        const zone = FT_Y - 5 - botH - y;
+        th = Math.min(n <= 2 ? 36 : n === 3 ? 26 : 21, (zone - (n - 1) * gap - 4) / n); topH = th + 4;
+        ty0 = y + Math.max(0, (zone - (n * th + 4 + (n - 1) * gap)) / 2);
+      } else {
+        const avail = FT_Y - 70 - y; th = Math.min(19, (avail - (n - 1) * gap - 3) / n); topH = th + 3; ty0 = y;
+      }
+      y = ty0;
       tiers.forEach(([mm, ck], i) => {
         const top = i === n - 1, h = top ? topH : th, x = M, w = W - 2 * M;
         if (top) gold(x, y, w, h, 3);
         else {
           box('#17161a', '#2e2b25', 0.3, x, y, w, h, 3);
-          const bw = w * [0.32, 0.46, 0.7, 0.85, 0.92][Math.min(i, 4)] * (n <= 4 ? 1 : 1);
-          clipR(x, y, w, h, 3, () => img(goldJpg(bw, 0.9), x, y + h - 0.9, bw, 0.9));
+          const bw = w * [0.32, 0.46, 0.7, 0.85, 0.92][Math.min(i, 4)] * (n === 2 ? 1.6 : 1);
+          clipR(x, y, w, h, 3, () => V2 ? fill(GOLD, x, y + h - 0.9, bw, 0.9) : img(goldJpg(bw, 0.9), x, y + h - 0.9, bw, 0.9));
         }
-        const dk = top ? C.dark2 : null;
-        icon('coins', top ? C.dark2 : C.g2, x + 4.5, y + (h - 8) / 2, 8, top ? '#e0b456' : '#17161a');
-        const lx = x + 4.5 + 8 + 3, lH = 6.6 * PT * 1.25 + 14.5 * PT * 1.15;
+        const dk = top ? C.dark2 : null, k = V2 && th >= 30 ? 1.15 : 1;
+        icon('coins', top ? C.dark2 : C.g2, x + 4.5, y + (h - 8 * k) / 2, 8 * k, top ? (V2 ? GOLD : '#e0b456') : '#17161a');
+        const lx = x + 4.5 + 8 * k + 3, bs = 14.5 * k, lH = 6.6 * PT * 1.25 + bs * PT * 1.15;
         T('Doanh số trên', lx, y + (h - lH) / 2, { size: 6.6, c: top ? '#4a3a14' : C.sand });
-        T(fmtN(mm) + ' TRIỆU', lx, y + (h - lH) / 2 + 6.6 * PT * 1.25, { size: 14.5, w: 'B', c: dk || C.g1, lh: 1.15 });
-        const ps = top ? 30 : 24, rH = 6.6 * PT * 1.25 + ps * PT;
+        T(fmtN(mm) + ' TRIỆU', lx, y + (h - lH) / 2 + 6.6 * PT * 1.25, { size: bs, w: 'B', c: dk || C.g1, lh: 1.15 });
+        const ps = (top ? 30 : 24) * (k > 1 ? 1.25 : 1), rH = 6.6 * PT * 1.25 + ps * PT;
         T('Chiết khấu', x + w - 4.5, y + (h - rH) / 2 - 0.4, { size: 6.6, c: top ? '#4a3a14' : C.sand, align: 'right' });
         const pc = T('%', x + w - 4.5, y + (h - rH) / 2 + 6.6 * PT * 1.25 + ps * PT * 0.42, { size: ps * 0.58, w: 'B', c: dk || C.white, align: 'right', lh: 1 });
         T(String(ck), x + w - 4.5 - pc.w - 0.4, y + (h - rH) / 2 + 6.6 * PT * 1.25, { size: ps, w: 'B', c: dk || C.white, align: 'right', lh: 1 });
@@ -636,34 +812,31 @@ window.NppBuilder = (() => {
           fill(C.dark2, x + (w - bw) / 2, y + 1.6, bw, bh, 1.6);
           T(bt, x + w / 2, y + 1.6 + 0.6, { size: 5.2, w: 'B', c: C.g1, ls: 0.16, align: 'center' });
         }
-        y += h + 2.6;
+        y += h + gap;
       });
+      y -= gap;
+      if (V2) y = FT_Y - 5 - botH;
       // ví dụ tính chiết khấu
-      y += 1.9;
-      const ex = tiers[Math.max(0, n - 2)], sales = ex[0] * 1.2 * 1e6, get = sales * ex[1] / 100;
-      const segs = [['Doanh số ', 'R', '#d9d3c5'], [fmtN(sales) + ' đ', 'B', C.white], [` đạt mức trên ${fmtN(ex[0])} triệu, được chiết khấu `, 'R', '#d9d3c5'], [ex[1] + '%', 'B', C.white], [' = ', 'R', '#d9d3c5'], [fmtN(get) + ' đ', 'B', C.g1], ['.', 'R', '#d9d3c5']];
-      const lw = tw('Ví dụ', 'B', 6) + 3.6, tW = W - 2 * M - 7 - lw - 3;
-      const eh = rich(segs, 0, 0, tW, 7.2, { lh: 1.45, measure: true }) + 5.2;
+      y += exGap;
       doc.setLineDashPattern([0.8, 0.6], 0); box(null, '#4a4436', 0.3, M, y, W - 2 * M, eh, 2.5); doc.setLineDashPattern([], 0);
       const lh2 = 6 * PT * 1.25 + 1.6;
-      fill(C.g2, M + 3.5, y + (eh - lh2) / 2, lw, lh2, 1.5);
-      T('Ví dụ', M + 3.5 + 1.8, y + (eh - lh2) / 2 + 0.8, { size: 6, w: 'B', c: C.dark2 });
-      rich(segs, M + 3.5 + lw + 3, y + 2.6, tW, 7.2, { lh: 1.45 });
-      y += eh + 5;
+      fill(V2 ? GOLD : C.g2, M + exP, y + (eh - lh2) / 2, lw, lh2, 1.5);
+      T('Ví dụ', M + exP + 1.8, y + (eh - lh2) / 2 + 0.8, { size: 6, w: 'B', c: C.dark2 });
+      rich(segs, M + exP + lw + 3, y + exP, tW, exS, { lh: 1.45 });
+      y += eh + vGap;
       // 4 giá trị
       const vals = [['shield', 'Sản phẩm', 'chính hãng'], ['medal', 'Chất lượng', 'vượt trội'], ['truck', 'Hỗ trợ', 'nhanh chóng'], ['heart', 'Đồng hành', 'cùng đại lý']];
-      const vw = (W - 2 * M) / 4, vh = 7.5 + 1.4 + 2 * 6.3 * PT * 1.3;
+      const vw = (W - 2 * M) / 4;
       vals.forEach(([k, a, b], i) => {
         const vx = M + i * vw;
         if (i) { doc.setDrawColor(...rgb('#2e2b25')); doc.setLineWidth(0.25); doc.line(vx, y, vx, y + vh); }
-        icon(k, C.g2, vx + (vw - 7.5) / 2, y, 7.5);
-        T(a, vx + vw / 2, y + 8.9, { size: 6.3, w: 'S', c: C.cream, align: 'center', lh: 1.3 });
-        T(b, vx + vw / 2, y + 8.9 + 6.3 * PT * 1.3, { size: 6.3, w: 'S', c: C.cream, align: 'center', lh: 1.3 });
+        icon(k, C.g2, vx + (vw - viS) / 2, y, viS);
+        T(a, vx + vw / 2, y + viS + 1.4, { size: vtS, w: 'S', c: C.cream, align: 'center', lh: 1.3 });
+        T(b, vx + vw / 2, y + viS + 1.4 + vtS * PT * 1.3, { size: vtS, w: 'S', c: C.cream, align: 'center', lh: 1.3 });
       });
-      y += vh + 4.5;
-      const sl = sloganPng('Cùng PICOM phát triển bền vững!');
-      img(sl.url, (W - sl.w) / 2, y, sl.w, sl.h); y += sl.h + 1.5;
-      rich([['Điều kiện và cách tính chiết khấu chi tiết, Quý đối tác vui lòng liên hệ trực tiếp với chúng tôi.', 'R', '#8a857a']], M, y, W - 2 * M, 5.8, { align: 'center', lh: 1.35 });
+      y += vh + sGap;
+      img(sl.url, (W - sl.w * slK) / 2, y, sl.w * slK, sl.h * slK); y += sl.h * slK + 1.5;
+      rich([[condT, 'R', '#8a857a']], M, y, W - 2 * M, condS, { align: 'center', lh: 1.35 });
       footer(no, true);
     }
     function toc(no) {
@@ -677,51 +850,66 @@ window.NppBuilder = (() => {
       const notes = ['Giá trong bảng là ||giá sỉ||' + (policyNo ? ', chưa trừ chiết khấu theo doanh số.' : '.'),
         vatGroups.length && vatGroups.join(', ') + ': giá đã gồm VAT, xuất hóa đơn miễn phí.',
         'Giá có thể thay đổi theo từng đợt, vui lòng liên hệ để nhận bảng giá mới nhất.'].filter(Boolean);
-      const nW = W - 2 * M - 7 - 3.6;
-      const nH = 3 * 2 + 7 * PT * 1.25 + 1 + notes.reduce((a, s) => a + rich(s.split('||').map((t, i) => [t, i % 2 ? 'B' : 'R', '#4a463e']), 0, 0, nW, 6.6, { lh: 1.4, measure: true }) + 1.2, 0);
+      const nW = W - 2 * M - 7 - 3.6, nS = V2 ? 7.6 : 6.6, nT = V2 ? 8 : 7;
+      const nH = 3 * 2 + nT * PT * 1.25 + 1 + notes.reduce((a, s) => a + rich(s.split('||').map((t, i) => [t, i % 2 ? 'B' : 'R', '#4a463e']), 0, 0, nW, nS, { lh: 1.4, measure: true }) + 1.2, 0);
       const entries = [...(policyNo ? [{ i: '%', t: 'Chính sách chiết khấu đại lý', s: tiers.length + ' mức · lên tới ' + maxCk + '%', pg: policyNo, dark: true }] : []),
         ...groups.map((g, k) => ({ i: String(k + 1), t: g.name, s: g.items.length + ' sản phẩm', pg: g.page }))];
-      const avail = FT_Y - 3 - nH - 3.5 - y;
+      const avail = FT_Y - (V2 ? 5 : 3) - nH - 3.5 - y;
       let ih = 13.2, gap = 2.2;
-      if (entries.length * (ih + gap) > avail) { const k = avail / (entries.length * (ih + gap)); ih = Math.max(8.5, ih * k); gap = Math.max(1, gap * k); }
-      const kz = Math.min(1, ih / 13.2), bs = Math.max(6, 8 * kz);
+      if (V2) ih = Math.min(24, (avail - (entries.length - 1) * gap) / entries.length);
+      if (entries.length * (ih + gap) - gap > avail) { const k = avail / (entries.length * (ih + gap)); ih = Math.max(8.5, ih * k); gap = Math.max(1, gap * k); }
+      // kz: hệ số cỡ chữ theo chiều cao dòng (kiểu mới tới 1,25 lần)
+      const kz = Math.min(V2 ? 1.25 : 1, ih / 13.2 * (ih > 13.2 ? 0.6 : 1) + (ih > 13.2 ? 0.4 : 0)), bs = Math.max(6, 8 * kz);
       for (const e of entries) {
         const x = M, w = W - 2 * M;
         box(e.dark ? C.blk : C.white, e.dark ? C.blk : C.line, 0.3, x, y, w, ih, 2.6);
         if (e.dark) gold(x + 3.5, y + (ih - bs) / 2, bs, bs, 2); else fill(C.blk, x + 3.5, y + (ih - bs) / 2, bs, bs, 2);
         T(e.i, x + 3.5 + bs / 2, y + (ih - 10 * kz * PT * 1.25) / 2, { size: 10 * kz, w: 'B', c: e.dark ? C.dark2 : C.g1, align: 'center' });
         const tx = x + 3.5 + bs + 3.2, pw = tw('Tr. ' + e.pg, 'B', 7) + 3.5;
-        const t1 = wrap(e.t, 'B', 8.2 * Math.max(0.85, kz), w - (tx - x) - pw - 2)[0];
-        const tH = 8.2 * PT * 1.25 + 6.4 * PT * 1.25;
-        T(t1, tx, y + (ih - tH) / 2, { size: 8.2 * Math.max(0.85, kz), w: 'B', c: e.dark ? C.white : C.ink });
-        T(e.s, tx, y + (ih - tH) / 2 + 8.2 * PT * 1.25, { size: 6.4, c: e.dark ? C.sand : C.mute });
-        T('Tr. ' + e.pg, x + w - 3.5, y + (ih - 7 * PT * 1.25) / 2, { size: 7, w: 'B', c: e.dark ? C.g1 : C.g3, align: 'right' });
+        const ts = 8.2 * Math.max(0.85, kz), ss = 6.4 * Math.max(1, kz * 0.92), ps2 = 7 * Math.max(1, kz * 0.96);
+        const t1 = wrap(e.t, 'B', ts, w - (tx - x) - pw - 2)[0];
+        const tH = ts * PT * 1.25 + (kz > 1 ? 1.4 : 0) + ss * PT * 1.25;
+        T(t1, tx, y + (ih - tH) / 2, { size: ts, w: 'B', c: e.dark ? C.white : C.ink });
+        T(e.s, tx, y + (ih - tH) / 2 + ts * PT * 1.25 + (kz > 1 ? 1.4 : 0), { size: ss, c: e.dark ? C.sand : C.mute });
+        T('Tr. ' + e.pg, x + w - 3.5, y + (ih - ps2 * PT * 1.25) / 2, { size: ps2, w: 'B', c: e.dark ? C.g1 : C.g3, align: 'right' });
         link(x, y, w, ih, e.pg);
         y += ih + gap;
       }
       y += 3.5 - gap;
       fill('#efe9dc', M, y, W - 2 * M, nH, 2.5);
       let ny = y + 3;
-      T('Lưu ý', M + 3.5, ny, { size: 7, w: 'B', c: '#4a463e' }); ny += 7 * PT * 1.25 + 1;
+      T('Lưu ý', M + 3.5, ny, { size: nT, w: 'B', c: '#4a463e' }); ny += nT * PT * 1.25 + 1;
       for (const s of notes) {
-        doc.setFillColor(...rgb('#4a463e')); doc.circle(M + 3.5 + 1.2, ny + 6.6 * PT * 0.7, 0.45, 'F');
-        ny += rich(s.split('||').map((t, i) => [t, i % 2 ? 'B' : 'R', '#4a463e']), M + 3.5 + 3.6, ny, nW, 6.6, { lh: 1.4 }) + 1.2;
+        doc.setFillColor(...rgb('#4a463e')); doc.circle(M + 3.5 + 1.2, ny + nS * PT * 0.7, 0.45, 'F');
+        ny += rich(s.split('||').map((t, i) => [t, i % 2 ? 'B' : 'R', '#4a463e']), M + 3.5 + 3.6, ny, nW, nS, { lh: 1.4 }) + 1.2;
       }
       footer(no);
     }
     function prodPage(pg) {
-      fill(C.paper, 0, 0, W, H);
+      fill(V2 ? '#111012' : C.paper, 0, 0, W, H);
       header(pg.blocks.map(b => b.g));
       let y = HD;
+      if (V2 && !pg.full) {
+        // 2 thẻ chia đều chỗ còn lại (tên nhóm tính trước)
+        const heads = pg.blocks.map(b => groupHead(b.g, b.first, 0, true));
+        const n = pg.blocks.reduce((a, b) => a + b.items.length, 0), bottom = FT_Y - 3;
+        const ch = (bottom - y - heads.reduce((a, b) => a + b, 0) - (n - 1) * 3) / n;
+        pg.blocks.forEach(({ g, items, first }) => {
+          y += groupHead(g, first, y);
+          for (const p of items) { card2(p, y, ch); y += ch + 3; }
+        });
+        footer(pg.no, true);
+        return;
+      }
       for (const { g, items, first } of pg.blocks) {
         y += groupHead(g, first, y);
         if (pg.full) watchCard(items[0], y, FT_Y - 3 - y);
         else for (const p of items) { row(p, y); y += ROW + RGAP; }
       }
-      footer(pg.no);
+      footer(pg.no, V2);
     }
     function end(no) {
-      img(coverJpg(), 0, 0, W, H);
+      img(coverJpg(V2), 0, 0, W, H);
       const X = 8, cx = W / 2;
       const lg = hdLogo ? 22 : 0, iconH = 13, wordH = 4.4;
       const btnH = (phone || zalo) ? 9.5 : 0;
@@ -758,5 +946,5 @@ window.NppBuilder = (() => {
     return { blob: doc.output('blob'), pages: N, products: total, sections: groups.length };
   }
 
-  return { model, build, toNum, fmtN };
+  return { model, build, levelAll, toNum, fmtN };
 })();

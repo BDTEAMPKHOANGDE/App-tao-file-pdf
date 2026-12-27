@@ -36,13 +36,14 @@
     const v = k => ($(k) ? $(k).value.trim() : '');
     const tiers = [...document.querySelectorAll('#nTiers .tier')].map(r => [...r.querySelectorAll('input')].map(i => Number(i.value.replace(',', '.')) || 0));
     return { partner: v('nName'), phone: v('nPhone'), zalo: $('nSame') && $('nSame').checked ? v('nPhone') : v('nZalo'), same: !!($('nSame') && $('nSame').checked),
-      code: v('nCode'), date: v('nDate'), sub: v('nSub'), tiers };
+      code: v('nCode'), date: v('nDate'), sub: v('nSub'), tiers, style: $('nV1') && $('nV1').checked ? 'v1' : 'v2' };
   }
   function nppFill(o) {
     const t0 = today();
     o = { phone: '0878701888', zalo: '0857573888', code: t0.code, date: t0.date, sub: 'Sản phẩm PICOM chính hãng', tiers: TIERS0, ...o };
     $('nName').value = o.partner || ''; $('nPhone').value = o.phone || ''; $('nZalo').value = o.zalo || '';
     $('nCode').value = o.code || ''; $('nDate').value = o.date || ''; $('nSub').value = o.sub || '';
+    (o.style === 'v1' ? $('nV1') : $('nV2')).checked = true;
     $('nSame').checked = !!o.same || (!!o.phone && o.phone === o.zalo); show('nZaloBox', !$('nSame').checked);
     const box = $('nTiers'); box.textContent = '';
     for (let i = 0; i < 4; i++) {
@@ -76,6 +77,15 @@
       const wrapG = document.createElement('div'); wrapG.className = 'ngrp';
       const det = document.createElement('details'); det.dataset.g = g.name; det.open = open.has(g.name);
       const sum = document.createElement('summary'); sum.textContent = `${g.name} (${g.items.length})`; det.append(sum);
+      // bật/tắt cả nhóm (ví dụ bỏ hết đồng hồ)
+      const ga = document.createElement('label'); ga.className = 'check gall'; const gc = document.createElement('input'); gc.type = 'checkbox';
+      gc.checked = g.items.some(p => !p.hide); ga.append(gc, ' Có nhóm này trong bảng'); det.append(ga);
+      gc.addEventListener('change', () => {
+        g.items.forEach(p => { nEdits[p.key] = { ...(nEdits[p.key] || {}), hide: !gc.checked }; if (data) data.npp = { ...(data.npp || {}), [p.key]: nEdits[p.key] }; });
+        try { localStorage.setItem('bgd-npp-items', JSON.stringify(nEdits)); } catch (e) {}
+        det.querySelectorAll('.nrow').forEach(r => { r.classList.toggle('off', !gc.checked); const c = r.querySelector('input[type=checkbox]'); if (c) c.checked = gc.checked; });
+        changed();
+      });
       for (const p of g.items) {
         const row = document.createElement('div'); row.className = 'nrow' + (p.hide ? ' off' : '');
         const th = document.createElement('img'); th.alt = ''; th.loading = 'lazy'; if (p.pics[0]) th.src = p.pics[0].url;
@@ -340,7 +350,14 @@
   async function rebuild() {
     const o = opts();
     const wm = o.wm ? await markAll(data) : null;
-    if (mode === 'npp') { renderNpp(); out = await NppBuilder.build(NppBuilder.model(data, nppEdits()), { ...o.npp, wm }); }
+    if (mode === 'npp') {
+      renderNpp();
+      const nm = NppBuilder.model(data, nppEdits());
+      // kiểu ảnh to: làm trắng nền, cắt sát sản phẩm trước, rồi mới gắn hình chìm
+      const lv = o.npp.style === 'v1' ? null : await NppBuilder.levelAll(nm);
+      if (wm && lv) for (const v of lv.values()) if (!WM.has(v.url)) try { WM.set(v.url, await markOne(v.url)); } catch (e) {}
+      out = await NppBuilder.build(nm, { ...o.npp, wm, lv });
+    }
     else out = QuoteBuilder.build(data, { ...o, wm });
     const nf = !out.products && !out.sections;
     $('save').disabled = nf;
@@ -645,6 +662,7 @@
   $('tabStd').addEventListener('click', () => setMode('std'));
   $('tabNpp').addEventListener('click', () => setMode('npp'));
   NPP_KEYS.forEach(id => $(id).addEventListener('input', nppChanged));
+  ['nV1', 'nV2'].forEach(id => $(id).addEventListener('change', nppChanged));
   $('nSame').addEventListener('change', () => { show('nZaloBox', !$('nSame').checked); nppChanged(); });
   $('nReset').addEventListener('click', () => {
     if (!data) return;
