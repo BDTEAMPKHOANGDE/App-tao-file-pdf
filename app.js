@@ -109,11 +109,11 @@
       wrapG.append(det); box.append(wrapG);
     }
   }
-  function setMode(m) {
+  function setMode(m, quiet) {
     mode = m; document.body.classList.toggle('npp', m === 'npp');
     $('tabStd').setAttribute('aria-selected', m === 'std'); $('tabNpp').setAttribute('aria-selected', m === 'npp');
     try { localStorage.setItem('bgd-mode', m); } catch (e) {}
-    if (data) { if (m === 'npp') renderNpp(); clearTimeout(timer); rebuild(); }
+    if (data && !quiet) { if (m === 'npp') renderNpp(); clearTimeout(timer); rebuild(); }
   }
   const short = n => n.replace(/\s*(WK\s*)?CHÍNH\s*HÃNG\s*$/i, '').trim() || n;
   function fillSections() {
@@ -254,6 +254,7 @@
     const all = add ? { ...data, notes: data.notes.slice(), sections: data.sections.map(s => ({ ...s, items: s.items.slice() })) }
       : { title: '', notes: [], sections: [], pages: 0 };
     const bad = [];
+    let nppImp = null, stdImp = null;
     try {
       for (let fi = 0; fi < ok.length; fi++) {
         const f = ok[fi], pre = ok.length > 1 ? `File ${fi + 1}/${ok.length} · ` : '';
@@ -264,6 +265,8 @@
               $('progB').style.width = Math.round((fi + (i - 1) / n) / ok.length * 100) + '%';
             });
             merge(all, d);
+            if (d.nppInfo) nppImp = d.nppInfo;
+            if (d.stdInfo) stdImp = d.stdInfo;
           } else {
             $('progT').textContent = `${pre}Đang đọc chữ trong ảnh…`;
             $('progS').textContent = 'Lần đầu cần tải bộ đọc chữ (khoảng 5 MB), mỗi ảnh mất vài giây.';
@@ -290,11 +293,23 @@
       if (!all.title) all.title = 'BẢNG GIÁ';
       data = all; fileData = all;
       fillSections();
+      if (nppImp && !add) {
+        // file bảng nhà phân phối đã làm: giữ nguyên tên đối tác, số, chiết khấu, kiểu bảng, chú thích như trong file
+        nppFill({ ...nppOpts(), ...nppImp }); nppSaveText();
+        for (const g of NppBuilder.model(data, {}).groups) for (const p of g.items) delete nEdits[p.key];
+        try { localStorage.setItem('bgd-npp-items', JSON.stringify(nEdits)); } catch (e) {}
+        setMode('npp', true);
+      }
       if (!add) {
         $('hName').value = fileName; $('hSum').textContent = ''; show('hSum', false);
         $('oTitle').value = data.title || ''; $('oSub').value = data.notes[0] || '';
         // dùng lại chữ anh đã gõ lần trước (lưu trên máy này)
         try { const sv = JSON.parse(localStorage.getItem('bgd-text') || '{}'); for (const k in sv) if (sv[k] && $(k)) $(k).value = sv[k]; } catch (e) {}
+        if (stdImp && !nppImp) { // file bảng giá thường do app làm: giữ chữ như trong file
+          const m = { oTitle: 'title', oSub: 'subtitle', oNote: 'note', oPhone: 'phone', oZalo: 'zalo' };
+          for (const k in m) if (stdImp[m[k]]) $(k).value = stdImp[m[k]];
+          remember(); setMode('std', true);
+        }
       }
       $('progT').textContent = 'Đang tạo bản PDF mới…';
       await rebuild();
@@ -342,7 +357,7 @@
         const g = wmWhite.getContext('2d'); g.drawImage(wmLogo, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, wmWhite.width, wmWhite.height);
       }
       for (const s of d.sections) for (const it of s.items) for (const im of [...(it.pics || []), it.img].filter(Boolean))
-        if (im.url && !WM.has(im.url)) WM.set(im.url, await markOne(im.url));
+        if (im.url && !WM.has(im.url)) WM.set(im.url, im.nowm ? im.url : await markOne(im.url)); // ảnh lấy từ bảng đã làm: đã có hình chìm
       return WM;
     } catch (e) { return null; }
   }
@@ -355,7 +370,7 @@
       const nm = NppBuilder.model(data, nppEdits());
       // kiểu ảnh to: làm trắng nền, cắt sát sản phẩm trước, rồi mới gắn hình chìm
       const lv = o.npp.style === 'v1' ? null : await NppBuilder.levelAll(nm);
-      if (wm && lv) for (const v of lv.values()) if (!WM.has(v.url)) try { WM.set(v.url, await markOne(v.url)); } catch (e) {}
+      if (wm && lv) for (const v of lv.values()) if (!WM.has(v.url)) try { WM.set(v.url, v.nowm ? v.url : await markOne(v.url)); } catch (e) {}
       out = await NppBuilder.build(nm, { ...o.npp, wm, lv });
     }
     else out = QuoteBuilder.build(data, { ...o, wm });
