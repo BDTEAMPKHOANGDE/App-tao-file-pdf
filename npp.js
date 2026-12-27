@@ -69,9 +69,11 @@ window.NppBuilder = (() => {
             if (/ĐỒNG HỒ\s*\+/i.test(x)) { p.pack = cap1(x.replace(/^0(\d)/, '$1').replace(/\s*\+\s*/g, ' + ').toLowerCase()); return false; }
             return true;
           });
-          p.cat = s.name.replace(/\sVÀ\s/g, ' & ').toUpperCase();
+          p.cat = it.cat || s.name.replace(/\sVÀ\s/g, ' & ').toUpperCase();
           p.code = it.name.replace(/\b(plus|ultra|pro|max|mini|lite)\b/gi, w => cap1(w.toLowerCase()));
-        } else Object.assign(p, split(it.name, s.name));
+        } else Object.assign(p, it.cat ? { cat: it.cat, code: it.name } : split(it.name, s.name));
+        if (it.colors) p.colors = it.colors;
+        if (it.pack) p.pack = it.pack;
         p.specs = specs;
         p.variants = (it.variants || []).map(v => ({ label: v.label || '', price: v.price || '', out: /H[ẾE]T/i.test(v.status || '') }));
         if (!p.variants.length) p.variants = [{ label: '', price: '', out: false }];
@@ -279,7 +281,7 @@ window.NppBuilder = (() => {
   // ảnh cần làm sạch cho kiểu "ảnh to" (bỏ đồng hồ: ảnh chụp thật giữ nguyên)
   async function levelAll(m) {
     const map = new Map();
-    for (const g of m.groups) for (const p of g.items) if (!p.hide && !p.watch && p.pics[0]) map.set(p.pics[0].url, await level(p.pics[0]));
+    for (const g of m.groups) for (const p of g.items) if (!p.hide && !p.watch && p.pics[0]) map.set(p.pics[0].url, { ...(await level(p.pics[0])), nowm: !!p.pics[0].nowm });
     return map;
   }
 

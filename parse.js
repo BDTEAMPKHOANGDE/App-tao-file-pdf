@@ -62,6 +62,7 @@ window.QuoteParser = (() => {
           const p = [[0,0],[1,0],[1,1],[0,1]].map(q => ap(ctm, q[0], q[1]));
           const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
           const r = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+          r.id = typeof a[0] === 'string' ? a[0] : null; r.inl = typeof a[0] === 'object' ? a[0] : null;
           if (r.x1 - r.x0 > 8 && r.y1 - r.y0 > 8) imgs.push(r);
           break;
         }
@@ -274,12 +275,232 @@ window.QuoteParser = (() => {
     out.sections = m;
   }
 
+
+  // ---------- File "Bảng gửi nhà phân phối" (do app hoặc em làm sẵn): đọc lại nguyên như cũ ----------
+  const sq = s => s.replace(/\s+/g, '');
+  async function isNppDoc(pdf) {
+    let all = '';
+    for (let i = 1; i <= Math.min(2, pdf.numPages); i++) { const tc = await (await pdf.getPage(i)).getTextContent(); all += tc.items.map(t => nfc(t.str)).join('|'); }
+    all = sq(all);
+    return /BẢNGGIÁNHÀPHÂNPHỐI|Tàiliệudànhriêngcho/.test(all) || (/NHÀPHÂNPHỐI/.test(all) && /Mãtàiliệu/.test(all));
+  }
+  // ảnh gốc nhúng trong file (không vẽ lại trang, nên không dính số thứ tự, chữ đè lên ảnh)
+  async function rawImage(page, r) {
+    let o = r.inl;
+    if (!o && r.id) o = await new Promise(ok => {
+      const st = r.id.startsWith('g_') ? page.commonObjs : page.objs;
+      try { st.get(r.id, ok); } catch (e) { ok(null); }
+      setTimeout(() => ok(null), 4000);
+    });
+    if (!o || !o.width) return null;
+    const c = document.createElement('canvas'); c.width = o.width; c.height = o.height;
+    const x = c.getContext('2d');
+    if (o.bitmap) x.drawImage(o.bitmap, 0, 0);
+    else if (o.data) {
+      const id = x.createImageData(o.width, o.height), d = id.data, s = o.data, n = o.width * o.height;
+      if (o.kind === 3) d.set(s.subarray(0, n * 4));
+      else if (o.kind === 2) for (let i = 0; i < n; i++) { d[i*4] = s[i*3]; d[i*4+1] = s[i*3+1]; d[i*4+2] = s[i*3+2]; d[i*4+3] = 255; }
+      else return null;
+      x.putImageData(id, 0, 0);
+    } else return null;
+    // nền trong suốt thành trắng
+    const o2 = document.createElement('canvas'), k = Math.min(1, 1400 / Math.max(c.width, c.height));
+    o2.width = Math.round(c.width * k); o2.height = Math.round(c.height * k);
+    const g = o2.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o2.width, o2.height);
+    g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, o2.width, o2.height);
+    const url = o2.toDataURL('image/jpeg', 0.93), w = o2.width, h = o2.height;
+    c.width = c.height = o2.width = o2.height = 0;
+    return { url, w, h, nowm: true };
+  }
+  const isUp = s => s === s.toUpperCase() && /[A-ZĐÀ-Ỹ]{2}/.test(s);
+  const PRICE_N = /^\d{1,3}(\.\d{3})+$|^\d{4,}$/;
+  function nppInfo(texts, info, W) {
+    const all = texts.map(t => sq(t.s)).join('|');
+    for (const t of texts) {
+      let m;
+      if ((m = t.s.match(/^Tài liệu dành riêng cho\s+(.+?)\s*·\s*Vui lòng/))) info.partner = m[1].trim();
+      if ((m = t.s.match(/^Gọi\s+([\d .]{8,})$/))) info.phone = m[1].replace(/\D/g, '');
+      if ((m = t.s.match(/^Zalo\s+([\d .]{8,})$/))) info.zalo = m[1].replace(/\D/g, '');
+      if ((m = t.s.match(/^Bản riêng\s*·\s*(\S+)/))) info.code = m[1];
+    }
+    if (/Mãtàiliệu/.test(all)) { // trang bìa
+      const near = (lab) => { const a = texts.find(t => sq(t.s) === lab); if (!a) return '';
+        const b = texts.filter(t => Math.abs(t.x - a.x) < 3 && t.yb > a.yb + 2 && t.yb < a.yb + 25).sort((p, q) => p.yb - q.yb)[0]; return b ? b.s.trim() : ''; };
+      info.date = near('Ápdụngtừ') || info.date;
+      const big = texts.find(t => sq(t.s) === 'NHÀPHÂNPHỐI');
+      if (big) { const sub = texts.filter(t => t.yb > big.yb + 5 && t.yb < big.yb + 60 && t.fs >= 8.5 && t.fs < 14).sort((p, q) => p.yb - q.yb)[0]; if (sub) info.sub = sub.s.trim(); }
+      return 'cover';
+    }
+    if (/Chínhsách/.test(all) && /TRIỆU/.test(all)) { // trang chiết khấu
+      const lv = texts.filter(t => /^[\d.,]+\s*TRIỆU$/.test(t.s.trim())).sort((p, q) => p.yb - q.yb);
+      const pc = texts.filter(t => /^\d+([.,]\d+)?$/.test(t.s.trim()) && t.fs >= 20).sort((p, q) => p.yb - q.yb);
+      info.tiers = lv.map((t, i) => [Number(t.s.replace(/TRIỆU/, '').trim().replace(',', '.')), pc[i] ? Number(pc[i].s.trim().replace(',', '.')) : 0]);
+      return 'policy';
+    }
+    return /GIÁSỈ/.test(all) ? 'products' : 'other';
+  }
+  async function nppPage(page, texts, imgs, W, H, out, info, st) {
+    // mỗi sản phẩm: dòng loại nhỏ in hoa, ngay dưới là tên to
+    const cards = [];
+    for (const c of texts) {
+      if (!(c.fs >= 5.8 && c.fs <= 7.2 && isUp(c.s))) continue;
+      const code = texts.find(t => t !== c && t.fs >= 10.5 && Math.abs(t.x - c.x) < 2.5 && t.yb > c.yb + 8 && t.yb < c.yb + 22 && !PRICE_N.test(t.s.trim()));
+      if (code) cards.push({ cat: c, code });
+    }
+    cards.sort((p, q) => p.cat.yb - q.cat.yb);
+    if (!cards.length) return;
+    // tên nhóm ở đầu trang (trang đầu nhóm chữ to hơn, có "NHÓM 1" phía trên)
+    const inCard = new Set(cards.flatMap(c => [c.cat, c.code]));
+    const heads = texts.filter(t => !inCard.has(t) && t.fs >= 8.7 && t.fs <= 14 && t.yb > 50 && t.yb < H - 40 && isUp(t.s) && t.x < W * 0.2).sort((p, q) => p.yb - q.yb);
+    st.maxCards = Math.max(st.maxCards || 0, cards.length);
+    const used = new Set();
+    const footY = Math.min(...texts.filter(t => /^(Gọi|Zalo)\s+[\d .]{8,}$/.test(t.s.trim())).map(t => t.yb - 12), H - 30);
+    // vùng chữ của từng thẻ: từ dòng loại tới trước dòng loại của thẻ sau
+    cards.forEach((cd, i) => { cd.y0 = cd.cat.yb - cd.cat.fs; cd.y1 = i + 1 < cards.length ? cards[i+1].cat.yb - cards[i+1].cat.fs : footY; });
+    cards.forEach(cd => { cd.t = texts.filter(t => t.yb > cd.y0 && t.yb <= cd.y1 && t.yb < footY && !heads.includes(t)); });
+    // ranh giới ảnh: ngay sau dòng chữ cuối của thẻ trước
+    cards.forEach((cd, i) => {
+      const prev = cards[i-1];
+      const last = prev ? prev.t.filter(t => !/^\d{2,3}$/.test(t.s.trim())).map(t => t.yb) : [];
+      cd.b0 = prev ? Math.max(prev.code.yb, ...last) + 2 : Math.max(55, ...heads.filter(h => h.yb < cd.cat.yb).map(h => h.yb + 4));
+    });
+    const block = texts.filter(t => /^GIÁSỈ$/.test(sq(t.s)) || PRICE_N.test(t.s.trim()) || cards.some(c => c.code === t));
+    for (let i = 0; i < cards.length; i++) {
+      const cd = cards[i], next = cards[i+1];
+      const head = heads.filter(h => h.yb < cd.cat.yb).pop();
+      const gname = head ? head.s.trim() : (st.cur || 'SẢN PHẨM');
+      st.cur = gname;
+      let sec = out.sections.find(s => s.name === gname); if (!sec) { sec = { name: gname, items: [] }; out.sections.push(sec); }
+      const tx = cd.t.filter(t => t.yb > cd.code.yb + 1);
+      const price = tx.filter(t => PRICE_N.test(t.s.trim()) && t.fs >= 14).sort((p, q) => q.fs - p.fs)[0];
+      const tag = texts.find(t => /^\d{2,3}$/.test(t.s.trim()) && t.fs >= 6 && t.fs <= 8.5 && t.yb > cd.b0 - 2 && t.yb < (next ? next.b0 : footY) && !used.has(t));
+      if (tag) used.add(tag);
+      const colL = tx.find(t => sq(t.s) === 'MÀUSẮC');
+      const colors = colL ? tx.filter(t => t !== colL && Math.abs(t.yb - colL.yb) < 2 && t.x > colL.x).map(t => t.s.trim()).join(' ') : '';
+      const pack = tx.find(t => /đồng hồ\s*\+/i.test(t.s));
+      const vat = tx.some(t => /gồm VAT/i.test(t.s));
+      const specs = tx.filter(t => t !== price && t !== colL && t !== pack && t !== tag && !(colL && Math.abs(t.yb - colL.yb) < 2)
+        && t.fs >= 6.2 && t.fs <= 8 && !/^GIÁSỈ$|^đ$/.test(sq(t.s)) && !/gồm VAT/i.test(t.s) && !/^\d{1,3}$/.test(t.s.trim()))
+        .sort((p, q) => Math.round(p.x / 40) - Math.round(q.x / 40) || p.yb - q.yb).map(t => t.s.trim());
+      // ảnh của thẻ: tâm nằm trong vùng thẻ, bỏ biểu tượng nhỏ, nền trang, ô giá
+      const b1 = next ? next.b0 : footY;
+      const mine = imgs.filter(r => {
+        const cy = (r.y0 + r.y1) / 2, w = r.x1 - r.x0, h = r.y1 - r.y0;
+        if (cy <= cd.b0 || cy > b1 || w < 30 || h < 30) return false;
+        if (w > W * 0.92 && h > H * 0.6) return false; // nền trang
+        return !block.some(t => { const tx0 = (t.x + t.x1) / 2; return tx0 > r.x0 && tx0 < r.x1 && t.cy > r.y0 && t.cy < r.y1; });
+      });
+      mine.sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0));
+      const rest = mine.slice(1).sort((p, q) => p.y0 - q.y0 || p.x0 - q.x0);
+      const pics = [];
+      for (const r of [...mine.slice(0, 1), ...rest]) { const im = await rawImage(page, r); if (im) pics.push(im); }
+      sec.items.push({ type: 'product', no: tag ? tag.s.trim() : String(sec.items.length + 1), name: cd.code.s.trim(), cat: cd.cat.s.trim(), vat, pics,
+        desc: specs.join(' · '), colors: colors, pack: pack ? pack.s.trim() : '', variants: [{ label: '', price: price ? price.s.trim() : '', status: '' }] });
+    }
+  }
+
+  // ---------- File "Bảng giá thường" do app tạo: đọc lại tên, mô tả, giá, tình trạng, ảnh ----------
+  const ST_W = /^(Còn hàng|Còn|Còn ít|Hết hàng|Hết)$/;
+  const PRICE_D = /^\d{1,3}(\.\d{3})+\s*đ$|^\d{4,}\s*đ$/;
+  function stdCover(texts, info) {
+    const mm = texts.find(t => sq(t.s) === 'Mụclục' && t.fs >= 13);
+    const top = texts.filter(t => !mm || t.yb < mm.yb - 10).sort((p, q) => p.yb - q.yb);
+    const cnt = top.find(t => /sản phẩm · \d+ nhóm hàng$/.test(t.s));
+    info.title = top.filter(t => t.fs >= 16).map(t => t.s.trim()).join(' ');
+    info.subtitle = top.filter(t => t.fs >= 10.5 && t.fs < 16 && !/^(Gọi|Zalo)\s/.test(t.s)).map(t => t.s.trim()).join(' ');
+    info.note = top.filter(t => t.fs >= 8.5 && t.fs < 10.5 && t !== cnt && (!cnt || t.yb < cnt.yb) && !/^(Gọi|Zalo)\s/.test(t.s)).map(t => t.s.trim()).join(' ');
+    for (const t of texts) { let m;
+      if ((m = t.s.trim().match(/^Gọi\s+([\d .]{8,})$/))) info.phone = m[1].replace(/\D/g, '');
+      if ((m = t.s.trim().match(/^Zalo\s+([\d .]{8,})$/))) info.zalo = m[1].replace(/\D/g, ''); }
+  }
+  async function stdPage(page, texts, imgs, W, H, out, st) {
+    const footY = Math.min(...texts.filter(t => /^(Gọi|Zalo)\s+[\d .]{8,}$/.test(t.s.trim())).map(t => t.yb - 12), H - 20);
+    // tên nhóm: dòng in hoa có "18 sản phẩm" ở cuối cùng dòng
+    const cnts = texts.filter(t => /^\d+ sản phẩm$/.test(t.s.trim()));
+    const nav0 = texts.find(t => sq(t.s) === 'Mụclục' && t.fs < 8);
+    const navY = nav0 ? Math.max(...texts.filter(t => Math.abs(t.fs - nav0.fs) < 0.2 && t.yb < nav0.yb + 90).map(t => t.yb)) : 0; // thanh thư mục ở đầu trang
+    // nhóm không có sản phẩm (ví dụ cường lực): tên to ở đầu trang, không có số sản phẩm
+    const heads = texts.filter(t => isUp(t.s) && t.x < W * 0.2 && t.yb < footY && t.yb > navY
+      && (cnts.some(c => Math.abs(c.yb - t.yb) < 3 && c.x > t.x1) || (t.fs >= 12.6 && t.yb < navY + 65))).sort((p, q) => p.yb - q.yb);
+    const body = texts.filter(t => t.yb > navY + 8 && t.yb < footY && !heads.includes(t) && !cnts.includes(t));
+    // tên sản phẩm (có thể xuống 2 dòng)
+    const nm = body.filter(t => t.fs >= 10.9 && t.fs <= 12.3 && !PRICE_D.test(t.s.trim())).sort((p, q) => p.yb - q.yb);
+    const cards = [];
+    for (const t of nm) {
+      const c = cards[cards.length - 1];
+      if (c && Math.abs(t.x - c.lines[0].x) < 2 && t.yb - c.lines[c.lines.length - 1].yb < 16) c.lines.push(t); else cards.push({ lines: [t] });
+    }
+    cards.forEach((cd, i) => { cd.n0 = cd.lines[0].yb; cd.n1 = cd.lines[cd.lines.length - 1].yb; });
+    cards.forEach((cd, i) => { const nx = cards[i+1]; cd.t = body.filter(t => t.yb > cd.n1 + 1 && t.yb < (nx ? nx.n0 - 1 : footY) && !(t.fs >= 7.6 && t.fs <= 8.4 && /^\d{1,4}$/.test(t.s.trim()))); });
+    cards.forEach((cd, i) => { const pv = cards[i-1];
+      cd.b0 = pv ? Math.max(pv.n1, ...pv.t.map(t => t.yb)) + 2 : Math.max(navY + 8, ...heads.filter(h => h.yb < cd.n0).map(h => h.yb + 4)); });
+    const textIn = r => body.some(t => (t.fs >= 9 && !/^\d{1,4}$/.test(t.s.trim())) && (t.x + t.x1) / 2 > r.x0 && (t.x + t.x1) / 2 < r.x1 && t.cy > r.y0 && t.cy < r.y1);
+    const usedImg = new Set();
+    const nameX = Math.min(...cards.map(c => c.lines[0].x), 1e9);
+    const picsIn = async (y0, y1, s0, s1) => {
+      // ảnh nằm bên trái chữ (khổ A4): theo dòng tên; ảnh nằm trên chữ (khổ điện thoại): theo khoảng giữa hai thẻ
+      const inside = r => { if (r.x1 < nameX - 2 && s0 != null) return r.y0 >= s0 && r.y0 < s1; const cy = (r.y0 + r.y1) / 2; return cy > y0 && cy <= y1; };
+      const mine = imgs.filter(r => { return !usedImg.has(r) && inside(r) && r.x1 - r.x0 >= 30 && r.y1 - r.y0 >= 30 && !(r.x1 - r.x0 > W * 0.92 && r.y1 - r.y0 > H * 0.6) && !textIn(r); });
+      mine.forEach(r => usedImg.add(r));
+      mine.sort((p, q) => (q.x1 - q.x0) * (q.y1 - q.y0) - (p.x1 - p.x0) * (p.y1 - p.y0));
+      const rest = mine.slice(1).sort((p, q) => p.y0 - q.y0 || p.x0 - q.x0), res = [];
+      for (const r of [...mine.slice(0, 1), ...rest]) { const im = await rawImage(page, r); if (im) res.push({ im, r }); }
+      return res;
+    };
+    const secOf = y => {
+      const h = heads.filter(h => h.yb < y).pop();
+      if (h) st.cur = h.s.trim();
+      const name = st.cur || 'SẢN PHẨM';
+      let sec = out.sections.find(s => s.name === name); if (!sec) { sec = { name, items: [] }; out.sections.push(sec); }
+      return sec;
+    };
+    if (!cards.length) { // trang chỉ có ảnh (ví dụ bảng cường lực, ảnh anh thêm)
+      for (const { im, r } of await picsIn(navY, footY)) secOf(r.y0).items.push({ type: 'pic', img: im, wide: r.x1 - r.x0 > W * 0.6 });
+      return;
+    }
+    for (let i = 0; i < cards.length; i++) {
+      const cd = cards[i], nx = cards[i+1], sec = secOf(cd.n0);
+      const tx = cd.t, name = cd.lines.map(t => t.s.trim()).join(' ');
+      const tag = texts.find(t => t.fs >= 7.6 && t.fs <= 9.5 && /^\d{1,4}$/.test(t.s.trim()) && t.yb > cd.b0 - 2 && t.yb < cd.n0);
+      const vatT = tx.find(t => /gồm VAT$/.test(t.s.trim()));
+      const vat = vatT ? (/chưa/i.test(vatT.s) ? 'no' : 'yes') : null;
+      const one = tx.find(t => sq(t.s) === 'Giábuôn');
+      const rowsP = tx.filter(t => PRICE_D.test(t.s.trim()) && t.fs >= 10).sort((p, q) => p.yb - q.yb);
+      const firstY = Math.min(one ? one.yb : 1e9, ...rowsP.map(t => t.yb - 4));
+      const same = (a, y) => Math.abs(a.yb - y) < 2.5;
+      const variants = [];
+      for (const pr of rowsP) {
+        const row = tx.filter(t => t !== pr && same(t, pr.yb) || (one && t !== pr && Math.abs(t.yb - pr.yb) < 6 && ST_W.test(t.s.trim())));
+        const stt = row.find(t => ST_W.test(t.s.trim()));
+        const sale = row.find(t => sq(t.s) === 'SALE'), old = row.find(t => PRICE_D.test(t.s.trim()) && t.fs < pr.fs - 1);
+        const label = one ? '' : row.filter(t => t !== stt && t !== sale && t !== old && t.x < pr.x && !PRICE_D.test(t.s.trim())).map(t => t.s.trim()).join(' ');
+        const n = pr.s.replace(/\s*đ$/, '').trim();
+        const status = stt ? stt.s.trim().replace(/^Còn$/, 'Còn hàng').replace(/^Hết$/, 'Hết hàng') : '';
+        variants.push({ label, price: sale && old ? old.s.replace(/\s*đ$/, '').trim() + ' SALE ' + n : n, status });
+      }
+      const desc = tx.filter(t => t.yb < firstY - 1 && t.fs >= 8.5 && t.fs <= 9.6 && t !== vatT && !/^(Hàng mới|Tăng giá|Giảm giá|Mới hết hàng)$/.test(t.s.trim()))
+        .sort((p, q) => p.yb - q.yb || p.x - q.x).map(t => t.s.trim()).join(' ').replace(/\s+/g, ' ');
+      const b1 = nx ? nx.b0 : footY;
+      const got = await picsIn(cd.b0, b1, cd.n0 - 14, nx ? nx.n0 - 14 : footY);
+      if (!variants.length && !desc) { // tên nhóm ảnh (ví dụ cường lực) rồi tới ảnh
+        sec.items.push({ type: 'title', text: name });
+        for (const { im, r } of got) sec.items.push({ type: 'pic', img: im, wide: r.x1 - r.x0 > W * 0.6 });
+        continue;
+      }
+      sec.items.push({ type: 'product', no: tag ? tag.s.trim() : String(sec.items.filter(x => x.type === 'product').length + 1), name, vat, pics: got.map(g => g.im), desc,
+        variants: variants.length ? variants : [{ label: '', price: '', status: '' }] });
+    }
+  }
+
   async function parse(file, onProgress) {
     const buf = await file.arrayBuffer();
     const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf), verbosity: 0 }).promise;
     const out = { title: '', notes: [], sections: [], pages: pdf.numPages };
-    let cur = null;
+    let cur = null, nst = null;
     const carry = {};
+    let sst = null;
+    if (await isNppDoc(pdf)) { nst = {}; out.nppInfo = {}; }
+    else { try { const md = await pdf.getMetadata(); if (md && md.info && md.info.Creator === 'Sắp xếp bảng giá') { sst = {}; out.stdInfo = {}; } } catch (e) {} }
     const section = name => {
       if (cur && cur.name === name) return cur;
       cur = out.sections.find(s => s.name === name) || null;
@@ -299,6 +520,17 @@ window.QuoteParser = (() => {
         const m = mul(vt, it.transform);
         const fs = Math.hypot(m[2], m[3]) || 10;
         texts.push({ s: nfc(it.str), x: m[4], x1: m[4] + it.width * Math.hypot(vt[0], vt[1]), yb: m[5], fs, cy: m[5] - fs * 0.35 });
+      }
+      if (nst) {
+        const kind = nppInfo(texts, out.nppInfo, vp1.width);
+        if (kind === 'products') await nppPage(page, texts, imgs, vp1.width, vp1.height, out, out.nppInfo, nst);
+        page.cleanup(); continue;
+      }
+      if (sst) {
+        const all = sq(texts.map(t => t.s).join('|'));
+        if (pn === 1 && /Bấmvàotênnhómhàng/.test(all)) stdCover(texts, out.stdInfo);
+        else if (!/HƯỚNGDẪNSỬDỤNGFILETHÔNGMINH/.test(all) || /Giábuôn/.test(all)) await stdPage(page, texts, imgs, vp1.width, vp1.height, out, sst);
+        page.cleanup(); continue;
       }
       // vẽ trang để cắt ảnh
       S = Math.min(4, Math.sqrt(14e6 / (vp1.width * vp1.height)));
@@ -449,7 +681,15 @@ window.QuoteParser = (() => {
     }
     for (const k in carry) if (carry[k] && cur) cur.items.push({ type: 'title', text: carry[k] });
     out.sections = out.sections.filter(s => s.items.length);
-    autoGroup(out);
+    if (nst) {
+      out.nppInfo.style = nst.maxCards >= 3 ? 'v1' : 'v2';
+      out.nppInfo.same = !!out.nppInfo.phone && out.nppInfo.phone === out.nppInfo.zalo;
+      if (!out.nppInfo.tiers) out.nppInfo.tiers = [];
+      out.title = 'BẢNG GIÁ NHÀ PHÂN PHỐI PICOM';
+    } else if (sst) {
+      out.title = out.stdInfo.title || '';
+      if (out.stdInfo.subtitle) out.notes = [out.stdInfo.subtitle];
+    } else autoGroup(out);
     if (!out.title && file.name) out.title = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().toUpperCase();
     await pdf.destroy();
     return out;

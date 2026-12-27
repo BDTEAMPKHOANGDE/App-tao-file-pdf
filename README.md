@@ -54,6 +54,8 @@ Cách dùng: bấm thẻ **Bảng gửi nhà phân phối**, chọn file bảng 
 - **Bỏ cả nhóm** (ví dụ đồng hồ): mở nhóm, bỏ tích "Có nhóm này trong bảng".
 - **Từng sản phẩm**: loại, tên, chú thích (mỗi dòng một ý), giá sỉ, màu sắc và bộ sản phẩm (đồng hồ), bỏ tích để ẩn sản phẩm. Nút **Khôi phục…** đưa về như file gốc.
 
+**Dùng file đã làm làm mẫu** (bản 26): chọn lại file bảng nhà phân phối đã tải về trước đó (do app tạo, hoặc file em làm sẵn như bản gửi Nguyễn Phước, Nhật Huy). App đọc lại đủ sản phẩm, ảnh, chú thích, giá sỉ, tên đối tác, số Gọi/Zalo, mã tài liệu, ngày, các mức chiết khấu và kiểu bảng, tự chuyển sang thẻ Bảng gửi nhà phân phối. File ra giữ nguyên như file mẫu; anh chỉ cần sửa chỗ muốn đổi (ví dụ tên đối tác mới). File bảng giá thường do app tạo cũng chọn lại được như vậy.
+
 App tự nhớ những gì đã sửa trên máy này; bấm **Lưu vào lịch sử** để lưu kèm bản đó. Tải, gửi Zalo, xuất JPG dùng chung các nút như bảng giá thường.
 
 ## Lịch sử và cập nhật giá
