@@ -42,10 +42,16 @@ Mục lục ở trang đầu có thêm mục cuối **Hướng dẫn sử dụng
 - Mỗi trang sản phẩm: thanh nhóm hàng, thẻ sản phẩm có ảnh, tên, chú thích, **giá sỉ**; đồng hồ định vị mỗi chiếc một trang với đủ ảnh, màu sắc, tính năng, nhãn VAT.
 - Chân mỗi trang ghi "Tài liệu dành riêng cho [tên đối tác] · Vui lòng không chia sẻ". Trang cuối cảm ơn đối tác.
 
+Có 2 **kiểu bảng** (chọn ở đầu phần sửa):
+
+- **Ảnh to, 2 sp/trang** (mặc định, bản 25): trang sản phẩm nền tối, mỗi thẻ có ảnh to trên nền trắng (app tự làm trắng nền ảnh, cắt sát sản phẩm), ô giá sỉ vàng bên phải. Dùng màu đều, không màu chuyển, nên xem đúng màu trên iPhone.
+- **Gọn, 3 sp/trang**: kiểu đầu tiên, nền kem.
+
 Cách dùng: bấm thẻ **Bảng gửi nhà phân phối**, chọn file bảng giá (ví dụ Bảng sỉ PICOM) và ảnh tờ rơi đồng hồ như bình thường. Sau đó sửa ngay trên app:
 
 - **Tên đối tác**, **số điện thoại**, **số Zalo** (tích "Số Zalo giống số điện thoại" nếu dùng 1 số), mã tài liệu, ngày áp dụng, dòng dưới tiêu đề ở bìa.
-- **4 mức chiết khấu** (doanh số trên … triệu, chiết khấu … %). Xoá trắng cả 4 mức thì file không có trang chiết khấu.
+- **Mức chiết khấu** (tối đa 4 mức: doanh số trên … triệu, chiết khấu … %). Xoá trắng mức nào thì bỏ mức đó, ví dụ chỉ giữ 2 mức 5 triệu 8% và 10 triệu 10%. Xoá hết thì file không có trang chiết khấu.
+- **Bỏ cả nhóm** (ví dụ đồng hồ): mở nhóm, bỏ tích "Có nhóm này trong bảng".
 - **Từng sản phẩm**: loại, tên, chú thích (mỗi dòng một ý), giá sỉ, màu sắc và bộ sản phẩm (đồng hồ), bỏ tích để ẩn sản phẩm. Nút **Khôi phục…** đưa về như file gốc.
 
 App tự nhớ những gì đã sửa trên máy này; bấm **Lưu vào lịch sử** để lưu kèm bản đó. Tải, gửi Zalo, xuất JPG dùng chung các nút như bảng giá thường.
